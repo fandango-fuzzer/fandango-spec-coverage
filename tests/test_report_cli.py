@@ -1,0 +1,82 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from fandango_coverage import measure, render_text
+from fandango_coverage.cli import main
+from helpers import parsed, spec_path, write_pickles
+
+
+@pytest.fixture
+def trees_dir(tmp_path):
+    _, _, trees = parsed("constraints", ["", "1a"])
+    write_pickles(tmp_path / "trees", trees)
+    return tmp_path / "trees"
+
+
+def test_report(trees_dir):
+    text = render_text(measure(spec_path("constraints"), trees_dir))
+    assert text.splitlines()[:6] == [
+        f"fandango-coverage: {spec_path('constraints')}, 2 trees (0 skipped, 0 failed)",
+        "",
+        "Nonterminals     4 / 4 (100.0%)",
+        "Symbol counts    11 / 17 (64.7%)",
+        "Constraints      exercised 10 / 10 (100.0%), fully covered 0 / 10 (0.0%)",
+        "Helper code      lines 3 / 4 (75.0%), branches 1 / 2 (50.0%)",
+    ]
+    assert "Uncovered nonterminals:" not in text          # nothing to list
+    assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
+    assert "Constraints not fully covered:\n" in text
+    assert "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n" in text
+    assert "Helper code not covered:\n  small: 2 / 3 lines, 1 / 2 branches\n      return False\n" in text
+    assert "Skipped trees:" not in text and "Failed trees:" not in text
+
+
+def test_report_lists_skipped_trees(trees_dir):
+    (trees_dir / "bad.pickle").write_bytes(b"nope")
+    text = render_text(measure(spec_path("constraints"), trees_dir))
+    assert "3 trees (1 skipped, 0 failed)" in text
+    assert "Skipped trees:\n  bad.pickle#0: cannot unpickle: " in text
+
+
+def test_percent_of_zero(tmp_path):
+    _, _, trees = parsed("list", ["[1]"])
+    write_pickles(tmp_path, trees)
+    text = render_text(measure(spec_path("list"), tmp_path))
+    assert "Constraints      exercised 0 / 0 (n/a), fully covered 0 / 0 (n/a)" in text
+    assert "Helper code      lines 0 / 0 (n/a), branches 0 / 0 (n/a)" in text
+
+
+def test_cli_prints_report_and_writes_json(trees_dir, tmp_path, capsys):
+    out = tmp_path / "result.json"
+    assert main([str(spec_path("constraints")), str(trees_dir), "--json", str(out)]) == 0
+    assert capsys.readouterr().out.startswith("fandango-coverage: ")
+    assert json.loads(out.read_text()) == measure(spec_path("constraints"), trees_dir)
+
+
+def test_cli_no_usable_trees(tmp_path, capsys):
+    assert main([str(spec_path("constraints")), str(tmp_path)]) == 1
+    assert "0 trees (0 skipped, 0 failed)" in capsys.readouterr().out
+
+
+def test_cli_bad_spec(tmp_path, capsys):
+    assert main([str(tmp_path / "nope.fan"), str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "nope.fan" in captured.err
+
+
+def test_end_to_end_with_fandango_fuzz(tmp_path):
+    fandango = Path(sys.executable).parent / "fandango"
+    subprocess.run([str(fandango), "fuzz", "-f", str(spec_path("constraints")), "-n", "5",
+                    "--format=pickle", "-d", str(tmp_path / "trees")],
+                   check=True, timeout=300, capture_output=True)
+    out = tmp_path / "result.json"
+    assert main([str(spec_path("constraints")), str(tmp_path / "trees"), "--json", str(out)]) == 0
+    result = json.loads(out.read_text())
+    assert (result["trees"]["used"], result["trees"]["skipped"], result["trees"]["failed"]) == (5, [], [])
+    assert result["growth"][-1]["symbol_counts"] == result["summary"]["symbol_counts"]["covered"]
+    assert result["growth"][-1]["helper_lines"] == result["summary"]["helper_lines"]["covered"]
+    assert result["growth"][-1]["helper_branches"] == result["summary"]["helper_branches"]["covered"]

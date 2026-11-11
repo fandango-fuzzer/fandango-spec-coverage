@@ -8,8 +8,9 @@ from fandango_coverage.constraint_cov import ConstraintRecorder
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
 from fandango_coverage.load import SpecError, iter_trees, load_spec
+from fandango_coverage.report import render_text
 
-__all__ = ["SpecError", "measure"]
+__all__ = ["SpecError", "measure", "render_text"]
 
 log = logging.getLogger("fandango_coverage")
 
