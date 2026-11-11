@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - `requires-python = ">=3.11"`. `.python-version` contains `3.13`: the system Python has no C headers, a uv-managed one does, and a Fandango dependency compiles C.
-- Dependencies: `fandango-fuzzer` (from `https://github.com/fandango-fuzzer/fandango`, branch `main`, unpinned, via `[tool.uv.sources]`), `coverage>=7.6`. Dev group: `pytest>=8`. Nothing else.
+- Dependencies: `fandango-fuzzer` (from `https://github.com/fandango-fuzzer/fandango`, branch `main`, unpinned, via `[tool.uv.sources]`), `coverage>=7.14`. Dev group: `pytest>=8`. Nothing else.
 - `uv.lock` and `specs-advanced/` are gitignored and must never be committed.
 - Run everything through uv: `uv sync`, `uv run pytest`.
 - No result classes. Results are plain dicts with exactly the layout under "Result layout".
@@ -127,7 +127,7 @@ name = "fandango-coverage"
 version = "0.1.0"
 description = "Coverage of a Fandango spec by a set of pickled derivation trees"
 requires-python = ">=3.11"
-dependencies = ["fandango-fuzzer", "coverage>=7.6"]
+dependencies = ["fandango-fuzzer", "coverage>=7.14"]
 
 [project.scripts]
 fandango-coverage = "fandango_coverage.cli:main"

@@ -86,6 +86,11 @@ constraints not lazy (so every operand of `and` / `or` is evaluated).
   reset. Fandango pickles those caches, and Python's string hashes differ
   between processes, so without the reset an unpickled `<start>` is not
   found in the freshly parsed grammar.
+- Before constraints are evaluated, the repetition ids stored in a tree are
+  aligned with those of the parsed spec. Fandango ends each id with
+  `hash(spec file name)`, which also differs between processes (and with
+  the spelling of the path), so without this every repetition-bounds
+  constraint would be vacuous.
 - Unpickling runs arbitrary code. The tool is for trees you produced
   yourself; the README says so.
 
@@ -360,7 +365,7 @@ do not know about each other.
 - `fandango-fuzzer` from GitHub `main`, unpinned, because `--format=pickle`
   is not in a PyPI release yet. `uv.lock` is not committed, so a fresh
   install follows `main`.
-- `coverage` (≥ 7.6, for per-function data in its JSON report).
+- `coverage` (≥ 7.14, for per-function data with start lines in its JSON report).
 - Development: `pytest`. Managed with `uv`.
 - Building Fandango's dependencies needs a C compiler and Python headers.
 - Whatever a spec imports (for example `brotli` in `woff2.fan`) must be

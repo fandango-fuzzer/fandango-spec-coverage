@@ -40,6 +40,7 @@ class ConstraintRecorder:
         self._items = []
         self._real = 0  # leaf evaluations that had something to evaluate
         self._tree_index = None
+        self._repetition_ids = {}  # id without its process-specific suffix -> id in this process
         for number, root in enumerate(self._roots, 1):
             self._add(root, f"constraint {number}")
 
@@ -50,6 +51,8 @@ class ConstraintRecorder:
                 "true": 0, "false": 0, "vacuous": 0, "state": "never",
                 "first_true": None, "first_false": None}
         self._items.append(item)
+        if kind == "repetition":
+            self._repetition_ids[node.repetition_id.rsplit("_", 1)[0]] = node.repetition_id
         self._wrap(node, item)
         for suffix, child in children:
             self._add(child, path + suffix)
@@ -91,8 +94,22 @@ class ConstraintRecorder:
         if outcome != "vacuous" and item[f"first_{outcome}"] is None:
             item[f"first_{outcome}"] = self._tree_index
 
+    def _align_repetition_ids(self, tree):
+        # Fandango ends repetition ids with hash(spec file name), which differs between
+        # processes, so the ids pickled in a tree do not match those of the parsed spec.
+        stack = [tree]
+        while stack:
+            node = stack.pop()
+            node.origin_repetitions = [
+                (self._repetition_ids.get(rep_id.rsplit("_", 1)[0], rep_id), iteration, rep)
+                for rep_id, iteration, rep in node.origin_repetitions]
+            stack.extend(node.children)
+            stack.extend(node.sources)
+
     def record(self, tree, tree_index):
         self._tree_index = tree_index
+        if self._repetition_ids:
+            self._align_repetition_ids(tree)
         for root in self._roots:
             root.fitness(tree)
 

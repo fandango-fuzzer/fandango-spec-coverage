@@ -68,3 +68,9 @@ def test_run_code_is_restored():
     original = FandangoSpec.run_code
     run("constraints", ["1a"])
     assert FandangoSpec.run_code is original
+
+
+def test_first_seen_indices_do_not_depend_on_the_working_directory(monkeypatch):
+    monkeypatch.chdir("/")  # coverage.py reports files below the working directory by relative path
+    _, line_first, branch_first = run("constraints", ["1a"])
+    assert (sorted(line_first), branch_first) == ([-1, 0, 0], [0])

@@ -1,5 +1,10 @@
+import os
+import subprocess
+import sys
+
 from fandango_coverage.constraint_cov import ConstraintRecorder
-from helpers import parsed
+from fandango_coverage.load import iter_trees
+from helpers import parsed, spec_path
 
 
 def recorded(name, inputs):
@@ -65,3 +70,19 @@ def test_repetition_bounds_is_vacuous_without_that_repetition():
     recorder = ConstraintRecorder(constraints)
     recorder.record(other_tree, 0)
     assert rows(recorder.items()) == [("constraint 1", "repetition", 0, 0, 1, "never")]
+
+
+def test_repetition_bounds_on_trees_pickled_by_another_process(tmp_path):
+    # Fandango builds repetition ids from hash(spec file name), which differs between processes.
+    script = ("import pickle, sys; from fandango_coverage.load import load_spec; "
+              "g, _ = load_spec(sys.argv[1]); "
+              "open(sys.argv[2], 'wb').write(pickle.dumps(g.parse('2xx')))")
+    for seed in ("1", "2"):  # at least one differs from this process's seed
+        subprocess.run([sys.executable, "-c", script, str(spec_path("count")),
+                        str(tmp_path / f"seed{seed}.pickle")],
+                       check=True, env={**os.environ, "PYTHONHASHSEED": seed})
+    _, constraints, _ = parsed("count", [])
+    recorder = ConstraintRecorder(constraints)
+    for index, (_, tree, _) in enumerate(iter_trees(tmp_path)):
+        recorder.record(tree, index)
+    assert rows(recorder.items()) == [("constraint 1", "repetition", 2, 0, 0, "only-true")]

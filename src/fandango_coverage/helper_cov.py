@@ -18,7 +18,7 @@ class HelperCoverage:
         self._tmp = tempfile.TemporaryDirectory()
         self._dir = os.path.realpath(self._tmp.name)
         self._exec_count = 0
-        self._first = {}  # (file, line) or (file, (from, to)) -> first tree index
+        self._first = {}  # (file name, line) or (file name, (from, to)) -> first tree index
         self._original = FandangoSpec.run_code
         FandangoSpec.run_code = self._patched_run_code(self._original)
         self._coverage = coverage.Coverage(
@@ -74,10 +74,11 @@ class HelperCoverage:
         """Remember tree_index for every line and arc executed since the last sample."""
         data = self._coverage.get_data()
         for file in data.measured_files():
+            name = os.path.basename(file)
             for line in data.lines(file) or ():
-                self._first.setdefault((file, line), tree_index)
+                self._first.setdefault((name, line), tree_index)
             for arc in data.arcs(file) or ():
-                self._first.setdefault((file, arc), tree_index)
+                self._first.setdefault((name, arc), tree_index)
 
     def finish(self, last_index):
         """Stop measuring; return (helpers report, first index per line, first index per branch)."""
@@ -92,10 +93,11 @@ class HelperCoverage:
             files = {}
 
         functions, line_first, branch_first = [], [], []
-        for name in sorted(files):
-            with open(name) as file:
+        for path in sorted(files):
+            name = os.path.basename(path)  # the report's paths may be relative to the cwd
+            with open(os.path.join(self._dir, name)) as file:
                 source = file.read().splitlines()
-            entries = sorted(files[name]["functions"].items(),
+            entries = sorted(files[path]["functions"].items(),
                              key=lambda entry: (entry[0] != "", entry[1]["start_line"]))
             for function, entry in entries:
                 summary = entry["summary"]
@@ -110,7 +112,7 @@ class HelperCoverage:
                     "missing_branches": entry["missing_branches"],
                 })
             line_first += [self._first.get((name, line), last_index)
-                           for line in files[name]["executed_lines"]]
+                           for line in files[path]["executed_lines"]]
             branch_first += [self._first.get((name, tuple(branch)), last_index)
-                             for branch in files[name]["executed_branches"]]
+                             for branch in files[path]["executed_branches"]]
         return {"functions": functions}, line_first, branch_first
