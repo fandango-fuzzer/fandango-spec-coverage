@@ -1,5 +1,6 @@
 """Coverage of a Fandango spec by a set of pickled derivation trees."""
 
+import gc
 import logging
 from itertools import accumulate
 from pathlib import Path
@@ -23,6 +24,9 @@ def measure(spec_path, tree_dir):
     total = 0
     with HelperCoverage() as helpers:
         grammar, constraints = load_spec(spec_path)
+        # A spec may switch the collector off (to load or generate faster); trees are
+        # cyclic, so without it none of them would ever be freed.
+        gc.enable()
         try:
             grammar_recorder = GrammarRecorder(grammar)
             constraint_recorder = ConstraintRecorder(constraints)

@@ -1,3 +1,4 @@
+import gc
 import json
 import pickle
 
@@ -5,6 +6,8 @@ import pytest
 
 from fandango_coverage import SpecError, measure
 from fandango_coverage.constraint_cov import ConstraintRecorder
+from fandango_coverage.grammar_cov import GrammarRecorder
+from fandango_coverage.load import load_spec
 from helpers import parsed, spec_path, write_pickles
 
 
@@ -81,3 +84,21 @@ def test_bad_inputs(tmp_path):
         measure(tmp_path / "nope.fan", tmp_path)
     with pytest.raises(NotADirectoryError):
         measure(spec_path("constraints"), tmp_path / "nope")
+
+
+def test_collector_runs_even_if_the_spec_switches_it_off(tmp_path, monkeypatch):
+    # Trees are cyclic: with the collector off, none of them would ever be freed.
+    spec = tmp_path / "nogc.fan"
+    spec.write_text('<start> ::= "a"\n\nimport gc\ngc.disable()\n')
+    seen = []
+    original = GrammarRecorder.record
+    monkeypatch.setattr(GrammarRecorder, "record", lambda self, tree, index: (
+        seen.append(gc.isenabled()), original(self, tree, index)))
+    try:
+        grammar, _ = load_spec(spec)
+        write_pickles(tmp_path / "trees", [grammar.parse("a")])
+        result = measure(spec, tmp_path / "trees")
+        assert result["trees"]["used"] == 1
+        assert seen == [True]
+    finally:
+        gc.enable()
