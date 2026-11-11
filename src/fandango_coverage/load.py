@@ -1,9 +1,11 @@
 """Load a Fandango spec and the pickled derivation trees of a directory."""
 
 import pickle
+from collections.abc import Iterator
 from pathlib import Path
 
 from fandango.constraints.constraint import Constraint
+from fandango.language.grammar.grammar import Grammar
 from fandango.language.parse.parse import parse
 from fandango.language.tree import DerivationTree
 
@@ -12,7 +14,7 @@ class SpecError(Exception):
     """The spec cannot be read or parsed."""
 
 
-def load_spec(spec_path):
+def load_spec(spec_path: str | Path) -> tuple[Grammar, list[Constraint]]:
     """Parse a .fan file into (grammar, hard constraints)."""
     try:
         with open(spec_path) as file:
@@ -24,7 +26,7 @@ def load_spec(spec_path):
     return grammar, [c for c in constraints if isinstance(c, Constraint)]
 
 
-def iter_trees(tree_dir):
+def iter_trees(tree_dir: str | Path) -> Iterator[tuple[str, DerivationTree | None, str | None]]:
     """Yield (tree_id, tree, None) or (tree_id, None, reason) for every pickled object."""
     tree_dir = Path(tree_dir)
     for path in sorted(tree_dir.rglob("*.pickle")):
@@ -48,7 +50,7 @@ def iter_trees(tree_dir):
                 yield tree_id, obj, None
 
 
-def _reset_hashes(tree):
+def _reset_hashes(tree: DerivationTree) -> None:
     # Fandango pickles its cached hashes, but string hashes differ between
     # processes, so an unpickled symbol would not be found in a parsed grammar.
     stack = [tree]

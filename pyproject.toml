@@ -9,7 +9,7 @@ dependencies = ["fandango-fuzzer", "coverage>=7.14"]
 fandango-coverage = "fandango_coverage.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "mypy>=1.16", "beartype>=0.21.0,!=0.22.6,!=0.22.7", "ruff>=0.14"]
 
 [tool.uv.sources]
 fandango-fuzzer = { git = "https://github.com/fandango-fuzzer/fandango", branch = "main" }
@@ -23,3 +23,20 @@ packages = ["src/fandango_coverage"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Same lint rules as Fandango itself.
+[tool.ruff]
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I"]
+ignore = [
+    "E501", # line too long
+]
+
+[tool.mypy]
+files = ["src"]
+strict = true
+follow_untyped_imports = true  # Fandango ships no py.typed marker
+enable_error_code = ["ignore-without-code"]

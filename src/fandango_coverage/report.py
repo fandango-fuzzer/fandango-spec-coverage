@@ -1,12 +1,14 @@
 """Plain-text rendering of a measure() result."""
 
+from fandango_coverage.result import Result
 
-def _ratio(covered, total):
+
+def _ratio(covered: int, total: int) -> str:
     percent = f"{100 * covered / total:.1f}%" if total else "n/a"
     return f"{covered} / {total} ({percent})"
 
 
-def render_text(result):
+def render_text(result: Result) -> str:
     trees, summary = result["trees"], result["summary"]
     constraints = summary["constraints"]
     lines = [
@@ -21,7 +23,7 @@ def render_text(result):
         f"branches {_ratio(**summary['helper_branches'])}",
     ]
 
-    def section(heading, entries):
+    def section(heading: str, entries: list[str]) -> None:
         if entries:
             lines.extend(["", heading, *entries])
 

@@ -37,6 +37,9 @@ result = measure("spec.fan", "trees/")   # a plain dict, JSON-serialisable
 print(render_text(result), end="")
 ```
 
+The layout of the result is described by the `TypedDict`s in
+`src/fandango_coverage/result.py`.
+
 To compare two runs, diff their JSON files. The `growth` list in the result
 gives cumulative coverage after each tree.
 
@@ -92,7 +95,12 @@ reported as `<module>`.
 - If two terminals of one rule accept the same value, a child counts for
   both.
 - Helper functions used only by generators appear uncovered.
+- State that the spec's own code keeps between trees (caches, for example)
+  lives for the whole run; a cache that is never cleared grows with the
+  number of trees.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
+- An `exec()` in the spec without explicit namespaces runs in the spec's
+  globals, also when it is called inside a function.
 - An `exists` over zero elements is reported as vacuous, not as false.
 - Boolean logic written inside a leaf expression is not broken down; the
   leaf is one item.
@@ -103,7 +111,9 @@ reported as `<module>`.
 ## Development
 
 ```
-uv run pytest
+uv run pytest        # the tests; beartype checks the type hints while they run
+uv run mypy          # static type check (strict)
+uv run ruff check    # lint, with the same rules as Fandango
 ```
 
 The design is described in

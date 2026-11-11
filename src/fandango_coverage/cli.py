@@ -8,7 +8,7 @@ import sys
 from fandango_coverage import SpecError, measure, render_text
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fandango-coverage",
         description="Report how much of a Fandango spec a directory of pickled derivation trees covers.")

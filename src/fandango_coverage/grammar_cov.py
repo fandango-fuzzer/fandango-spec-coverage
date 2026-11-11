@@ -1,23 +1,31 @@
 """Nonterminal coverage and symbol-count coverage of a grammar."""
 
+from collections.abc import Iterable, Sequence
+
+from fandango.language.grammar.grammar import Grammar
 from fandango.language.grammar.nodes.alternative import Alternative
 from fandango.language.grammar.nodes.concatenation import Concatenation
+from fandango.language.grammar.nodes.node import Node
 from fandango.language.grammar.nodes.non_terminal import NonTerminalNode
 from fandango.language.grammar.nodes.repetition import Repetition
 from fandango.language.grammar.nodes.terminal import TerminalNode
 from fandango.language.symbols.non_terminal import NonTerminal
-from fandango.language.symbols.terminal import _compile
+from fandango.language.symbols.symbol import Symbol
+from fandango.language.symbols.terminal import Terminal, _compile
+from fandango.language.tree import DerivationTree
 from fandango.language.tree_value import TreeValueType
+
+from fandango_coverage.result import NonterminalItem, SymbolCountItem
 
 BUCKETS = ("absent", "once", "many")
 
 
-def possible_buckets(node, symbol):
+def possible_buckets(node: Node, symbol: Symbol) -> frozenset[int]:
     """How many `symbol` children `node` can produce: a subset of {0, 1, 2}, 2 = two or more."""
     if isinstance(node, (TerminalNode, NonTerminalNode)):
         return frozenset({1 if node.symbol == symbol else 0})
     if isinstance(node, Alternative):
-        return frozenset().union(*(possible_buckets(a, symbol) for a in node.alternatives))
+        return frozenset[int]().union(*(possible_buckets(a, symbol) for a in node.alternatives))
     if isinstance(node, Concatenation):
         return _capped_sum(possible_buckets(n, symbol) for n in node.nodes)
     if isinstance(node, Repetition):  # also Star, Plus, Option
@@ -25,18 +33,18 @@ def possible_buckets(node, symbol):
         low, high = (0, None) if node.bounds_constraint is not None else (node.min, node.max)
         # With sums capped at 2, three consecutive iteration counts already give every outcome.
         counts = [k for k in (low, low + 1, low + 2) if high is None or k <= high]
-        return frozenset().union(*(_capped_sum([inner] * k) for k in counts))
+        return frozenset[int]().union(*(_capped_sum([inner] * k) for k in counts))
     raise NotImplementedError(f"unsupported grammar node: {type(node).__name__}")
 
 
-def _capped_sum(bucket_sets):
+def _capped_sum(bucket_sets: Iterable[frozenset[int]]) -> frozenset[int]:
     totals = {0}
     for buckets in bucket_sets:
         totals = {min(a + b, 2) for a in totals for b in buckets}
     return frozenset(totals)
 
 
-def accepts(rule_terminal, leaf_terminal):
+def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     """Whether a grammar terminal (literal or regex) accepts the whole value of a tree leaf."""
     rule_value, leaf_value = rule_terminal.value(), leaf_terminal.value()
     bits = TreeValueType.TRAILING_BITS_ONLY
@@ -50,10 +58,11 @@ def accepts(rule_terminal, leaf_terminal):
     return pattern == word
 
 
-def _rule_symbols(node):
+def _rule_symbols(node: Node) -> list[Symbol]:
     """The distinct symbols of a rule, in order of first appearance."""
     if isinstance(node, (TerminalNode, NonTerminalNode)):
         return [node.symbol]
+    parts: Sequence[Node]
     if isinstance(node, Alternative):
         parts = node.alternatives
     elif isinstance(node, Concatenation):
@@ -65,28 +74,27 @@ def _rule_symbols(node):
     return list(dict.fromkeys(symbol for part in parts for symbol in _rule_symbols(part)))
 
 
-def _bump(item, tree_index):
+def _bump(item: NonterminalItem | SymbolCountItem, tree_index: int) -> None:
     item["hits"] += 1
     if item["first_tree"] is None:
         item["first_tree"] = tree_index
 
 
 class GrammarRecorder:
-    def __init__(self, grammar):
+    def __init__(self, grammar: Grammar) -> None:
         self._rules = grammar.rules
         self._start = NonTerminal("<start>")
-        self._symbols = {}  # reachable nonterminal -> symbols of its rule
-        todo = [self._start]
+        self._symbols: dict[Symbol, list[Symbol]] = {}  # reachable nonterminal -> symbols of its rule
+        todo: list[Symbol] = [self._start]
         while todo:
-            nonterminal = todo.pop()
-            if nonterminal in self._symbols or nonterminal not in self._rules:
-                continue
-            self._symbols[nonterminal] = _rule_symbols(self._rules[nonterminal])
-            todo.extend(s for s in self._symbols[nonterminal] if not s.is_terminal)
+            symbol = todo.pop()
+            if isinstance(symbol, NonTerminal) and symbol in self._rules and symbol not in self._symbols:
+                self._symbols[symbol] = _rule_symbols(self._rules[symbol])
+                todo.extend(self._symbols[symbol])
 
-        self._nonterminals = {}  # nonterminal -> item
-        self._counts = {}  # (nonterminal, symbol, bucket number) -> item
-        self._accepts = {}  # (rule terminal, leaf terminal) -> bool
+        self._nonterminals: dict[Symbol, NonterminalItem] = {}
+        # (nonterminal, symbol, bucket number) -> item
+        self._counts: dict[tuple[Symbol, Symbol, int], SymbolCountItem] = {}
         for nonterminal, rule in self._rules.items():
             if nonterminal not in self._symbols:
                 continue
@@ -102,7 +110,7 @@ class GrammarRecorder:
                         "id": f"{name} -> {text}: {BUCKETS[bucket]}", "rule": name, "symbol": text,
                         "bucket": BUCKETS[bucket], "hits": 0, "first_tree": None}
 
-    def check(self, tree):
+    def check(self, tree: DerivationTree) -> str | None:
         """Why the tree does not fit the grammar, or None if it does."""
         if tree.symbol != self._start:
             return f"root is {tree.symbol.format_as_spec()}, not <start>"
@@ -120,7 +128,7 @@ class GrammarRecorder:
             stack.extend(reversed(node.children))
         return None
 
-    def record(self, tree, tree_index):
+    def record(self, tree: DerivationTree, tree_index: int) -> None:
         stack = [tree]
         while stack:
             node = stack.pop()
@@ -131,25 +139,19 @@ class GrammarRecorder:
             symbols = self._symbols[node.symbol]
             counts = dict.fromkeys(symbols, 0)
             for child in node.children:
-                if not child.symbol.is_terminal:
+                if not isinstance(child.symbol, Terminal):
                     counts[child.symbol] += 1
                     continue
                 for symbol in symbols:
-                    if symbol.is_terminal and self._accepted(symbol, child.symbol):
+                    if isinstance(symbol, Terminal) and accepts(symbol, child.symbol):
                         counts[symbol] += 1
             for symbol, count in counts.items():
                 item = self._counts.get((node.symbol, symbol, min(count, 2)))
                 if item is not None:
                     _bump(item, tree_index)
 
-    def _accepted(self, rule_terminal, leaf_terminal):
-        key = (rule_terminal, leaf_terminal)
-        if key not in self._accepts:
-            self._accepts[key] = accepts(rule_terminal, leaf_terminal)
-        return self._accepts[key]
-
-    def nonterminal_items(self):
+    def nonterminal_items(self) -> list[NonterminalItem]:
         return list(self._nonterminals.values())
 
-    def symbol_count_items(self):
+    def symbol_count_items(self) -> list[SymbolCountItem]:
         return list(self._counts.values())

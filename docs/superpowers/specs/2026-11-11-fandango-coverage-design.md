@@ -349,6 +349,7 @@ src/fandango_coverage/
   helper_cov.py      run_code patch, exec interception, coverage.py setup,
                      sampling, final per-function report
   report.py          render_text
+  result.py          TypedDicts describing the result layout
   cli.py             argument parsing, exit codes
 tests/
   specs/             tiny .fan files, one per feature under test
@@ -366,7 +367,12 @@ do not know about each other.
   is not in a PyPI release yet. `uv.lock` is not committed, so a fresh
   install follows `main`.
 - `coverage` (≥ 7.14, for per-function data with start lines in its JSON report).
-- Development: `pytest`. Managed with `uv`.
+- Development: `pytest`, `mypy` (strict on `src`), `beartype` (switched on
+  for the package while the tests run, so the type hints are also checked
+  at run time) and `ruff` with Fandango's rule set (`E`, `F`, `B`, `I`,
+  without `E501`). Managed with `uv`.
+- The code is fully type-hinted without `Any`. The result is still a plain
+  dict; `result.py` describes its layout with `TypedDict`s.
 - Building Fandango's dependencies needs a C compiler and Python headers.
 - Whatever a spec imports (for example `brotli` in `woff2.fan`) must be
   installed in the environment the tool runs in.
@@ -442,6 +448,8 @@ is replaced, not extended.
   both.
 - Helper functions used only by generators appear uncovered.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
+- An `exec()` in the spec without explicit namespaces runs in the spec's
+  globals, also when it is called inside a function.
 - An `exists` over zero elements is reported as vacuous, not as false.
 - Boolean logic written inside a leaf expression is not broken down; the
   leaf is one item.

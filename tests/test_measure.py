@@ -3,6 +3,7 @@ import json
 import pickle
 
 import pytest
+from beartype.roar import BeartypeCallHintViolation
 
 from fandango_coverage import SpecError, measure
 from fandango_coverage.constraint_cov import ConstraintRecorder
@@ -102,3 +103,8 @@ def test_collector_runs_even_if_the_spec_switches_it_off(tmp_path, monkeypatch):
         assert seen == [True]
     finally:
         gc.enable()
+
+
+def test_type_hints_are_checked_at_run_time_in_the_tests(tmp_path):
+    with pytest.raises(BeartypeCallHintViolation):
+        measure(123, tmp_path)
