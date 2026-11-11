@@ -8,7 +8,6 @@ from fandango.constraints.exists import ExistsConstraint
 from fandango.constraints.expression import ExpressionConstraint
 from fandango.constraints.fitness import ConstraintFitness
 from fandango.constraints.forall import ForallConstraint
-from fandango.constraints.implication import ImplicationConstraint
 from fandango.constraints.repetition_bounds import RepetitionBoundsConstraint
 from fandango.language.search import Container
 from fandango.language.symbols.non_terminal import NonTerminal
@@ -17,8 +16,12 @@ from fandango.language.tree import DerivationTree
 from fandango_coverage.result import ConstraintItem
 
 Scope = dict[NonTerminal, DerivationTree] | None
-STATES = {(False, False): "never", (True, False): "only-true",
-          (False, True): "only-false", (True, True): "both"}  # (seen true, seen false)
+STATES = {
+    (False, False): "never",
+    (True, False): "only-true",
+    (False, True): "only-false",
+    (True, True): "both",
+}  # (seen true, seen false)
 
 LEAF_KINDS = ("comparison", "expression", "repetition")
 
@@ -26,12 +29,13 @@ LEAF_KINDS = ("comparison", "expression", "repetition")
 def _kind_and_children(node: Constraint) -> tuple[str, list[tuple[str, Constraint]]]:
     """The kind of a constraint node and its (path suffix, child) pairs."""
     if isinstance(node, ConjunctionConstraint):
-        return "conjunction", [(f" / and / operand {k}", c) for k, c in enumerate(node.constraints, 1)]
+        return "conjunction", [
+            (f" / and / operand {k}", c) for k, c in enumerate(node.constraints, 1)
+        ]
     if isinstance(node, DisjunctionConstraint):
-        return "disjunction", [(f" / or / operand {k}", c) for k, c in enumerate(node.constraints, 1)]
-    if isinstance(node, ImplicationConstraint):
-        return "implication", [(" / implies / antecedent", node.antecedent),
-                               (" / implies / consequent", node.consequent)]
+        return "disjunction", [
+            (f" / or / operand {k}", c) for k, c in enumerate(node.constraints, 1)
+        ]
     if isinstance(node, ForallConstraint):
         return "forall", [(" / forall / body", node.statement)]
     if isinstance(node, ExistsConstraint):
@@ -51,7 +55,9 @@ class ConstraintRecorder:
         self._items: list[ConstraintItem] = []
         self._real = 0  # leaf evaluations that had something to evaluate
         self._tree_index = 0
-        self._repetition_ids: dict[str, str] = {}  # id without its process-specific suffix -> full id
+        self._repetition_ids: dict[
+            str, str
+        ] = {}  # id without its process-specific suffix -> full id
         for number, root in enumerate(self._roots, 1):
             self._add(root, f"constraint {number}")
 
@@ -59,12 +65,22 @@ class ConstraintRecorder:
         kind, children = _kind_and_children(node)
         text = node.format_as_spec()
         item: ConstraintItem = {
-            "id": f"{path}: {text}", "path": path, "kind": kind, "text": text,
-            "true": 0, "false": 0, "vacuous": 0, "state": "never",
-            "first_true": None, "first_false": None}
+            "id": f"{path}: {text}",
+            "path": path,
+            "kind": kind,
+            "text": text,
+            "true": 0,
+            "false": 0,
+            "vacuous": 0,
+            "state": "never",
+            "first_true": None,
+            "first_false": None,
+        }
         self._items.append(item)
         if isinstance(node, RepetitionBoundsConstraint):
-            self._repetition_ids[node.repetition_id.rsplit("_", 1)[0]] = node.repetition_id
+            self._repetition_ids[node.repetition_id.rsplit("_", 1)[0]] = (
+                node.repetition_id
+            )
         self._wrap(node, item)
         for suffix, child in children:
             self._add(child, path + suffix)
@@ -76,16 +92,20 @@ class ConstraintRecorder:
         if item["kind"] in ("comparison", "expression"):
             original_combinations = node.combinations
 
-            def combinations(tree: DerivationTree,
-                             scope: Scope = None) -> list[tuple[tuple[str, Container], ...]]:
+            def combinations(
+                tree: DerivationTree, scope: Scope = None
+            ) -> list[tuple[tuple[str, Container], ...]]:
                 found = original_combinations(tree, scope)
                 matches[0] = len(found)
                 return found
 
             node.combinations = combinations  # type: ignore[method-assign]
 
-        def fitness(tree: DerivationTree, scope: Scope = None,
-                    local_variables: dict[str, object] | None = None) -> ConstraintFitness:
+        def fitness(
+            tree: DerivationTree,
+            scope: Scope = None,
+            local_variables: dict[str, object] | None = None,
+        ) -> ConstraintFitness:
             node.cache.clear()  # every evaluation must really run
             real_before = self._real
             matches[0] = None
@@ -123,8 +143,13 @@ class ConstraintRecorder:
         while stack:
             node = stack.pop()
             node.origin_repetitions = [
-                (self._repetition_ids.get(rep_id.rsplit("_", 1)[0], rep_id), iteration, rep)
-                for rep_id, iteration, rep in node.origin_repetitions]
+                (
+                    self._repetition_ids.get(rep_id.rsplit("_", 1)[0], rep_id),
+                    iteration,
+                    rep,
+                )
+                for rep_id, iteration, rep in node.origin_repetitions
+            ]
             stack.extend(node.children)
             stack.extend(node.sources)
 

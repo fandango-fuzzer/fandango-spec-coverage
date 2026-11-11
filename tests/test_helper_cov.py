@@ -32,14 +32,21 @@ def test_partial_coverage_of_a_helper():
         "missing_lines": [{"line": 4, "text": "return False"}],
         "missing_branches": [[2, 4]],
     }
-    assert sorted(line_first) == [-1, 0, 0]     # def at load time, two body lines at tree 0
+    assert sorted(line_first) == [
+        -1,
+        0,
+        0,
+    ]  # def at load time, two body lines at tree 0
     assert branch_first == [0]
 
 
 def test_full_coverage_of_a_helper():
     report, line_first, branch_first = run("constraints", ["1a", "3"])
     small = by_name(report)["small"]
-    assert (small["lines"], small["branches"]) == ({"covered": 3, "total": 3}, {"covered": 2, "total": 2})
+    assert (small["lines"], small["branches"]) == (
+        {"covered": 3, "total": 3},
+        {"covered": 2, "total": 2},
+    )
     assert (small["missing_lines"], small["missing_branches"]) == ([], [])
     assert sorted(line_first) == [-1, 0, 0, 1]
     assert sorted(branch_first) == [0, 1]
@@ -56,7 +63,9 @@ def test_code_inside_exec_is_measured():
     small = by_name(report)["small"]
     assert small["lines"] == {"covered": 2, "total": 3}
     assert small["missing_lines"] == [{"line": 5, "text": "return False"}]
-    assert sum(f["lines"]["total"] for f in report["functions"]) == 5   # exec statement, def, 3 body lines
+    assert (
+        sum(f["lines"]["total"] for f in report["functions"]) == 5
+    )  # exec statement, def, 3 body lines
 
 
 def test_spec_without_code():
@@ -71,6 +80,8 @@ def test_run_code_is_restored():
 
 
 def test_first_seen_indices_do_not_depend_on_the_working_directory(monkeypatch):
-    monkeypatch.chdir("/")  # coverage.py reports files below the working directory by relative path
+    monkeypatch.chdir(
+        "/"
+    )  # coverage.py reports files below the working directory by relative path
     _, line_first, branch_first = run("constraints", ["1a"])
     assert (sorted(line_first), branch_first) == ([-1, 0, 0], [0])

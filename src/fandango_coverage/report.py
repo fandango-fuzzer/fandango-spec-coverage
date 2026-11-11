@@ -27,21 +27,36 @@ def render_text(result: Result) -> str:
         if entries:
             lines.extend(["", heading, *entries])
 
-    section("Uncovered nonterminals:",
-            [f"  {n['id']}" for n in result["nonterminals"] if not n["hits"]])
-    section("Uncovered symbol counts:",
-            [f"  {s['id']}" for s in result["symbol_counts"] if not s["hits"]])
-    section("Constraints not fully covered:",
-            [f"  {c['state']:<10} {c['id']}" for c in result["constraints"] if c["state"] != "both"])
+    section(
+        "Uncovered nonterminals:",
+        [f"  {n['id']}" for n in result["nonterminals"] if not n["hits"]],
+    )
+    section(
+        "Uncovered symbol counts:",
+        [f"  {s['id']}" for s in result["symbol_counts"] if not s["hits"]],
+    )
+    section(
+        "Constraints not fully covered:",
+        [
+            f"  {c['state']:<10} {c['id']}"
+            for c in result["constraints"]
+            if c["state"] != "both"
+        ],
+    )
     helper_lines = []
     for function in result["helpers"]["functions"]:
         if function["missing_lines"] or function["missing_branches"]:
             helper_lines.append(
                 f"  {function['name']}: "
                 f"{function['lines']['covered']} / {function['lines']['total']} lines, "
-                f"{function['branches']['covered']} / {function['branches']['total']} branches")
-            helper_lines.extend(f"      {missing['text']}" for missing in function["missing_lines"])
+                f"{function['branches']['covered']} / {function['branches']['total']} branches"
+            )
+            helper_lines.extend(
+                f"      {missing['text']}" for missing in function["missing_lines"]
+            )
     section("Helper code not covered:", helper_lines)
-    section("Skipped trees:", [f"  {t['tree']}: {t['reason']}" for t in trees["skipped"]])
+    section(
+        "Skipped trees:", [f"  {t['tree']}: {t['reason']}" for t in trees["skipped"]]
+    )
     section("Failed trees:", [f"  {t['tree']}: {t['reason']}" for t in trees["failed"]])
     return "\n".join(lines) + "\n"

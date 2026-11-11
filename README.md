@@ -33,7 +33,7 @@ As a library:
 ```python
 from fandango_coverage import measure, render_text
 
-result = measure("spec.fan", "trees/")   # a plain dict, JSON-serialisable
+result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
 print(render_text(result), end="")
 ```
 
@@ -63,7 +63,7 @@ coverage: an alternation `a | b` shows up as `absent` / `once` for each of
 `a` and `b`.
 
 **Constraints.** Every node of every `where` constraint (conjunction,
-disjunction, implication, forall, exists, and the comparison or expression
+disjunction, forall, exists, and the comparison or expression
 leaves), plus the constraints Fandango generates for repetitions with
 computed bounds. Each node counts its evaluations as `true`, `false` or
 `vacuous`, and ends in one of four states:
@@ -98,6 +98,8 @@ reported as `<module>`.
 - State that the spec's own code keeps between trees (caches, for example)
   lives for the whole run; a cache that is never cleared grows with the
   number of trees.
+- If the spec switches Python's garbage collector off (`gc.disable()`), it
+  stays off: trees are cyclic, so memory then grows with every tree.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
@@ -114,6 +116,7 @@ reported as `<module>`.
 uv run pytest        # the tests; beartype checks the type hints while they run
 uv run mypy          # static type check (strict)
 uv run ruff check    # lint, with the same rules as Fandango
+uv run ruff format   # format
 ```
 
 The design is described in

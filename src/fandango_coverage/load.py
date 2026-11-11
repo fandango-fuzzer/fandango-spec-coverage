@@ -17,7 +17,7 @@ class SpecError(Exception):
 def load_spec(spec_path: str | Path) -> tuple[Grammar, list[Constraint]]:
     """Parse a .fan file into (grammar, hard constraints)."""
     try:
-        with open(spec_path) as file:
+        with open(spec_path, encoding="utf-8") as file:
             grammar, constraints = parse(file, use_cache=False)
     except Exception as exc:
         raise SpecError(f"{spec_path}: {exc}") from exc
@@ -26,14 +26,21 @@ def load_spec(spec_path: str | Path) -> tuple[Grammar, list[Constraint]]:
     return grammar, [c for c in constraints if isinstance(c, Constraint)]
 
 
-def iter_trees(tree_dir: str | Path) -> Iterator[tuple[str, DerivationTree | None, str | None]]:
+def iter_trees(
+    tree_dir: str | Path,
+) -> Iterator[tuple[str, DerivationTree | None, str | None]]:
     """Yield (tree_id, tree, None) or (tree_id, None, reason) for every pickled object."""
     tree_dir = Path(tree_dir)
     for path in sorted(tree_dir.rglob("*.pickle")):
         if not path.is_file():
             continue
         name = path.relative_to(tree_dir).as_posix()
-        with open(path, "rb") as file:
+        try:
+            file = open(path, "rb")
+        except OSError as exc:
+            yield f"{name}#0", None, f"cannot read: {exc}"
+            continue
+        with file:
             index = 0
             while file.peek(1):
                 tree_id = f"{name}#{index}"

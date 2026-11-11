@@ -58,7 +58,7 @@ fandango-coverage SPEC.fan TREE_DIR [--json FILE]
 ```python
 from fandango_coverage import measure, render_text
 
-result = measure("spec.fan", "trees/")   # -> plain dict, JSON-serialisable
+result = measure("spec.fan", "trees/")  # -> plain dict, JSON-serialisable
 print(render_text(result))
 ```
 
@@ -174,7 +174,7 @@ Covers every `where` constraint and every constraint Fandango generates for
 repetitions with computed bounds.
 
 Fandango parses each constraint into a tree of nodes: conjunction,
-disjunction, implication, forall, exists, and the leaves (comparison,
+disjunction, forall, exists, and the leaves (comparison,
 expression, repetition bounds). Every node is an item, including the root.
 
 A leaf is a single item. Boolean operators, ternaries and comprehension
@@ -447,6 +447,11 @@ is replaced, not extended.
 - If two terminals of one rule accept the same value, a child counts for
   both.
 - Helper functions used only by generators appear uncovered.
+- State that the spec's own code keeps between trees lives for the whole
+  run. If the spec calls `gc.disable()`, the collector stays off and memory
+  grows with every tree; the tool does not override that.
+- Implication constraints are not supported: Fandango `main` no longer
+  builds them.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.

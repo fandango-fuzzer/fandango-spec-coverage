@@ -52,8 +52,12 @@ class HelperCoverage:
         self._original = FandangoSpec.run_code
         FandangoSpec.run_code = self._patched_run_code(self._original)  # type: ignore[method-assign]
         self._coverage = coverage.Coverage(
-            branch=True, data_file=None, config_file=False, messages=False,
-            include=[os.path.join(self._dir, "*")])
+            branch=True,
+            data_file=None,
+            config_file=False,
+            messages=False,
+            include=[os.path.join(self._dir, "*")],
+        )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
         self._running = True
         self._coverage.start()
@@ -67,11 +71,13 @@ class HelperCoverage:
 
     def _write(self, name: str, text: str) -> str:
         path = os.path.join(self._dir, name)
-        with open(path, "w") as file:
+        with open(path, "w", encoding="utf-8") as file:
             file.write(text)
         return path
 
-    def _patched_run_code(self, original: Callable[[FandangoSpec, str], None]) -> Callable[..., None]:
+    def _patched_run_code(
+        self, original: Callable[[FandangoSpec, str], None]
+    ) -> Callable[..., None]:
         self_cov = self
 
         def run_code(spec: FandangoSpec, filename: str = "<input_>") -> None:
@@ -89,16 +95,22 @@ class HelperCoverage:
 
         return run_code
 
-    def _traced_exec(self, spec_globals: dict[str, object], source: str | bytes | CodeType,
-                     globals: dict[str, object] | None = None,
-                     locals: Mapping[str, object] | None = None) -> None:
+    def _traced_exec(
+        self,
+        spec_globals: dict[str, object],
+        source: str | bytes | CodeType,
+        globals: dict[str, object] | None = None,
+        locals: Mapping[str, object] | None = None,
+    ) -> None:
         """Stands in for exec() in the spec, so code in exec'd strings is measured too.
 
         Unlike exec(), a call without namespaces always runs in the spec's globals.
         """
         if isinstance(source, str):
             self._exec_count += 1
-            source = compile(source, self._write(f"spec_exec_{self._exec_count}.py", source), "exec")
+            source = compile(
+                source, self._write(f"spec_exec_{self._exec_count}.py", source), "exec"
+            )
         builtins.exec(source, spec_globals if globals is None else globals, locals)
 
     def sample(self, tree_index: int) -> None:
@@ -119,7 +131,7 @@ class HelperCoverage:
         files: dict[str, _FileReport] = {}
         try:
             self._coverage.json_report(outfile=report_path)
-            with open(report_path) as file:
+            with open(report_path, encoding="utf-8") as file:
                 files = json.load(file)["files"]
         except NoDataError:
             pass
@@ -128,25 +140,43 @@ class HelperCoverage:
         line_first: list[int] = []
         branch_first: list[int] = []
         for path in sorted(files):
-            name = os.path.basename(path)  # the report's paths may be relative to the cwd
-            with open(os.path.join(self._dir, name)) as file:
+            name = os.path.basename(
+                path
+            )  # the report's paths may be relative to the cwd
+            with open(os.path.join(self._dir, name), encoding="utf-8") as file:
                 source = file.read().splitlines()
-            entries = sorted(files[path]["functions"].items(),
-                             key=lambda entry: (entry[0] != "", entry[1]["start_line"]))
+            entries = sorted(
+                files[path]["functions"].items(),
+                key=lambda entry: (entry[0] != "", entry[1]["start_line"]),
+            )
             for function, entry in entries:
                 summary = entry["summary"]
                 if not summary["num_statements"]:
                     continue
-                functions.append({
-                    "name": function or "<module>",
-                    "lines": {"covered": summary["covered_lines"], "total": summary["num_statements"]},
-                    "branches": {"covered": summary["covered_branches"], "total": summary["num_branches"]},
-                    "missing_lines": [{"line": line, "text": source[line - 1].strip()}
-                                      for line in entry["missing_lines"]],
-                    "missing_branches": entry["missing_branches"],
-                })
-            line_first += [self._first.get((name, line), last_index)
-                           for line in files[path]["executed_lines"]]
-            branch_first += [self._first.get((name, (branch[0], branch[1])), last_index)
-                             for branch in files[path]["executed_branches"]]
+                functions.append(
+                    {
+                        "name": function or "<module>",
+                        "lines": {
+                            "covered": summary["covered_lines"],
+                            "total": summary["num_statements"],
+                        },
+                        "branches": {
+                            "covered": summary["covered_branches"],
+                            "total": summary["num_branches"],
+                        },
+                        "missing_lines": [
+                            {"line": line, "text": source[line - 1].strip()}
+                            for line in entry["missing_lines"]
+                        ],
+                        "missing_branches": entry["missing_branches"],
+                    }
+                )
+            line_first += [
+                self._first.get((name, line), last_index)
+                for line in files[path]["executed_lines"]
+            ]
+            branch_first += [
+                self._first.get((name, (branch[0], branch[1])), last_index)
+                for branch in files[path]["executed_branches"]
+            ]
         return {"functions": functions}, line_first, branch_first

@@ -1,8 +1,11 @@
 .DS_Store
 .venv/
+.venv-claude/
 __pycache__/
 *.egg-info/
 .pytest_cache/
 .coverage
 uv.lock
 specs-advanced/
+outputs/
+*.tar.gz

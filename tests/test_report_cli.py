@@ -27,11 +27,14 @@ def test_report(trees_dir):
         "Constraints      exercised 10 / 10 (100.0%), fully covered 0 / 10 (0.0%)",
         "Helper code      lines 3 / 4 (75.0%), branches 1 / 2 (50.0%)",
     ]
-    assert "Uncovered nonterminals:" not in text          # nothing to list
+    assert "Uncovered nonterminals:" not in text  # nothing to list
     assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
     assert "Constraints not fully covered:\n" in text
     assert "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n" in text
-    assert "Helper code not covered:\n  small: 2 / 3 lines, 1 / 2 branches\n      return False\n" in text
+    assert (
+        "Helper code not covered:\n  small: 2 / 3 lines, 1 / 2 branches\n      return False\n"
+        in text
+    )
     assert "Skipped trees:" not in text and "Failed trees:" not in text
 
 
@@ -52,7 +55,9 @@ def test_percent_of_zero(tmp_path):
 
 def test_cli_prints_report_and_writes_json(trees_dir, tmp_path, capsys):
     out = tmp_path / "result.json"
-    assert main([str(spec_path("constraints")), str(trees_dir), "--json", str(out)]) == 0
+    assert (
+        main([str(spec_path("constraints")), str(trees_dir), "--json", str(out)]) == 0
+    )
     assert capsys.readouterr().out.startswith("fandango-coverage: ")
     assert json.loads(out.read_text()) == measure(spec_path("constraints"), trees_dir)
 
@@ -70,13 +75,70 @@ def test_cli_bad_spec(tmp_path, capsys):
 
 def test_end_to_end_with_fandango_fuzz(tmp_path):
     fandango = Path(sys.executable).parent / "fandango"
-    subprocess.run([str(fandango), "fuzz", "-f", str(spec_path("constraints")), "-n", "5",
-                    "--format=pickle", "-d", str(tmp_path / "trees")],
-                   check=True, timeout=300, capture_output=True)
+    subprocess.run(
+        [
+            str(fandango),
+            "fuzz",
+            "-f",
+            str(spec_path("constraints")),
+            "-n",
+            "5",
+            "--format=pickle",
+            "-d",
+            str(tmp_path / "trees"),
+        ],
+        check=True,
+        timeout=300,
+        capture_output=True,
+    )
     out = tmp_path / "result.json"
-    assert main([str(spec_path("constraints")), str(tmp_path / "trees"), "--json", str(out)]) == 0
+    assert (
+        main(
+            [str(spec_path("constraints")), str(tmp_path / "trees"), "--json", str(out)]
+        )
+        == 0
+    )
     result = json.loads(out.read_text())
-    assert (result["trees"]["used"], result["trees"]["skipped"], result["trees"]["failed"]) == (5, [], [])
-    assert result["growth"][-1]["symbol_counts"] == result["summary"]["symbol_counts"]["covered"]
-    assert result["growth"][-1]["helper_lines"] == result["summary"]["helper_lines"]["covered"]
-    assert result["growth"][-1]["helper_branches"] == result["summary"]["helper_branches"]["covered"]
+    assert (
+        result["trees"]["used"],
+        result["trees"]["skipped"],
+        result["trees"]["failed"],
+    ) == (5, [], [])
+    assert (
+        result["growth"][-1]["symbol_counts"]
+        == result["summary"]["symbol_counts"]["covered"]
+    )
+    assert (
+        result["growth"][-1]["helper_lines"]
+        == result["summary"]["helper_lines"]["covered"]
+    )
+    assert (
+        result["growth"][-1]["helper_branches"]
+        == result["summary"]["helper_branches"]["covered"]
+    )
+
+
+def test_text_files_are_read_and_written_as_utf8(trees_dir, tmp_path):
+    # With -X warn_default_encoding, open() without an encoding warns; -W makes that an error here.
+    filters = [
+        arg
+        for module in ("load", "helper_cov", "cli")
+        for arg in ("-W", f"error::EncodingWarning:fandango_coverage.{module}")
+    ]
+    script = "import sys; from fandango_coverage.cli import main; sys.exit(main(sys.argv[1:]))"
+    subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "warn_default_encoding",
+            *filters,
+            "-c",
+            script,
+            str(spec_path("constraints")),
+            str(trees_dir),
+            "--json",
+            str(tmp_path / "r.json"),
+        ],
+        check=True,
+        capture_output=True,
+    )

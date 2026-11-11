@@ -46,32 +46,67 @@
 
 ```python
 {
-  "spec": str,
-  "trees": {"total": int, "used": int,
-            "skipped": [{"tree": str, "reason": str}],
-            "failed":  [{"tree": str, "reason": str}]},
-  "summary": {
-    "nonterminals":    {"covered": int, "total": int},
-    "symbol_counts":   {"covered": int, "total": int},
-    "constraints":     {"exercised": int, "fully_covered": int, "total": int},
-    "helper_lines":    {"covered": int, "total": int},
-    "helper_branches": {"covered": int, "total": int},
-  },
-  "nonterminals":  [{"id": "<list>", "hits": int, "first_tree": int | None}],
-  "symbol_counts": [{"id": "<list> -> <value>: absent", "rule": "<list>", "symbol": "<value>",
-                     "bucket": "absent", "hits": int, "first_tree": int | None}],
-  "constraints":   [{"id": "constraint 2 / or / operand 1: str(<start>) != '3'",
-                     "path": "constraint 2 / or / operand 1", "kind": "comparison",
-                     "text": "str(<start>) != '3'", "true": int, "false": int, "vacuous": int,
-                     "state": "both", "first_true": int | None, "first_false": int | None}],
-  "helpers": {"functions": [{"name": str,
-                             "lines": {"covered": int, "total": int},
-                             "branches": {"covered": int, "total": int},
-                             "missing_lines": [{"line": int, "text": str}],
-                             "missing_branches": [[int, int]]}]},
-  "growth": [{"tree": str, "nonterminals": int, "symbol_counts": int,
-              "constraints_exercised": int, "constraints_fully_covered": int,
-              "helper_lines": int, "helper_branches": int}],
+    "spec": str,
+    "trees": {
+        "total": int,
+        "used": int,
+        "skipped": [{"tree": str, "reason": str}],
+        "failed": [{"tree": str, "reason": str}],
+    },
+    "summary": {
+        "nonterminals": {"covered": int, "total": int},
+        "symbol_counts": {"covered": int, "total": int},
+        "constraints": {"exercised": int, "fully_covered": int, "total": int},
+        "helper_lines": {"covered": int, "total": int},
+        "helper_branches": {"covered": int, "total": int},
+    },
+    "nonterminals": [{"id": "<list>", "hits": int, "first_tree": int | None}],
+    "symbol_counts": [
+        {
+            "id": "<list> -> <value>: absent",
+            "rule": "<list>",
+            "symbol": "<value>",
+            "bucket": "absent",
+            "hits": int,
+            "first_tree": int | None,
+        }
+    ],
+    "constraints": [
+        {
+            "id": "constraint 2 / or / operand 1: str(<start>) != '3'",
+            "path": "constraint 2 / or / operand 1",
+            "kind": "comparison",
+            "text": "str(<start>) != '3'",
+            "true": int,
+            "false": int,
+            "vacuous": int,
+            "state": "both",
+            "first_true": int | None,
+            "first_false": int | None,
+        }
+    ],
+    "helpers": {
+        "functions": [
+            {
+                "name": str,
+                "lines": {"covered": int, "total": int},
+                "branches": {"covered": int, "total": int},
+                "missing_lines": [{"line": int, "text": str}],
+                "missing_branches": [[int, int]],
+            }
+        ]
+    },
+    "growth": [
+        {
+            "tree": str,
+            "nonterminals": int,
+            "symbol_counts": int,
+            "constraints_exercised": int,
+            "constraints_fully_covered": int,
+            "helper_lines": int,
+            "helper_branches": int,
+        }
+    ],
 }
 ```
 
@@ -240,7 +275,11 @@ def test_load_spec_returns_grammar_and_constraints():
     grammar, constraints = load_spec(spec_path("constraints"))
     assert NonTerminal("<start>") in grammar.rules
     assert [type(c).__name__ for c in constraints] == [
-        "ForallConstraint", "DisjunctionConstraint", "ExistsConstraint", "ConjunctionConstraint"]
+        "ForallConstraint",
+        "DisjunctionConstraint",
+        "ExistsConstraint",
+        "ConjunctionConstraint",
+    ]
 
 
 def test_load_spec_drops_soft_constraints():
@@ -268,7 +307,10 @@ def test_iter_trees_order_ids_and_filter(tmp_path):
     (tmp_path / "notes.txt").write_text("not a tree")
     found = list(iter_trees(tmp_path))
     assert [(tree_id, error) for tree_id, _, error in found] == [
-        ("a.pickle#0", None), ("b/x.pickle#0", None), ("b/x.pickle#1", None)]
+        ("a.pickle#0", None),
+        ("b/x.pickle#0", None),
+        ("b/x.pickle#1", None),
+    ]
     assert [tree.to_string() for _, tree, _ in found] == ["[]", "[1]", "[2]"]
 
 
@@ -282,7 +324,11 @@ def test_iter_trees_reports_corrupt_file(tmp_path):
 def test_iter_trees_reports_non_tree(tmp_path):
     (tmp_path / "dict.pickle").write_bytes(pickle.dumps({"a": 1}))
     [(tree_id, tree, error)] = list(iter_trees(tmp_path))
-    assert (tree_id, tree, error) == ("dict.pickle#0", None, "not a derivation tree: dict")
+    assert (tree_id, tree, error) == (
+        "dict.pickle#0",
+        None,
+        "not a derivation tree: dict",
+    )
 
 
 def test_iter_trees_keeps_trees_before_a_corrupt_tail(tmp_path):
@@ -290,18 +336,30 @@ def test_iter_trees_keeps_trees_before_a_corrupt_tail(tmp_path):
     (tmp_path / "mixed.pickle").write_bytes(pickle.dumps(one) + b"garbage")
     found = list(iter_trees(tmp_path))
     assert [(tree_id, error is None) for tree_id, _, error in found] == [
-        ("mixed.pickle#0", True), ("mixed.pickle#1", False)]
+        ("mixed.pickle#0", True),
+        ("mixed.pickle#1", False),
+    ]
 
 
 def test_iter_trees_resets_stale_hashes(tmp_path):
     # A pickle written by a process with another hash seed carries stale cached hashes.
-    script = ("import pickle, sys; from fandango_coverage.load import load_spec; "
-              "g, _ = load_spec(sys.argv[1]); "
-              "open(sys.argv[2], 'wb').write(pickle.dumps(g.parse('[1,2]')))")
+    script = (
+        "import pickle, sys; from fandango_coverage.load import load_spec; "
+        "g, _ = load_spec(sys.argv[1]); "
+        "open(sys.argv[2], 'wb').write(pickle.dumps(g.parse('[1,2]')))"
+    )
     for seed in ("1", "2"):  # at least one differs from this process's seed
-        subprocess.run([sys.executable, "-c", script, str(spec_path("list")),
-                        str(tmp_path / f"seed{seed}.pickle")],
-                       check=True, env={**os.environ, "PYTHONHASHSEED": seed})
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                script,
+                str(spec_path("list")),
+                str(tmp_path / f"seed{seed}.pickle"),
+            ],
+            check=True,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+        )
     grammar, _ = load_spec(spec_path("list"))
     for _, tree, error in iter_trees(tmp_path):
         assert error is None
@@ -414,52 +472,90 @@ def ids(items):
 
 def test_items_for_alternatives_options_and_stars():
     assert ids(recorded("list", []).symbol_count_items()) == [
-        "<list> -> <value>: absent", "<list> -> <value>: once", "<list> -> <value>: many",
-        "<list> -> ',': absent", "<list> -> ',': once", "<list> -> ',': many",
-        "<value> -> <number>: absent", "<value> -> <number>: once",
-        "<value> -> <word>: absent", "<value> -> <word>: once",
-        "<value> -> <list>: absent", "<value> -> <list>: once",
-        "<number> -> '1': absent", "<number> -> '1': once",
-        "<number> -> '2': absent", "<number> -> '2': once",
-        "<word> -> 'a': absent", "<word> -> 'a': once",
-        "<word> -> 'b': absent", "<word> -> 'b': once",
+        "<list> -> <value>: absent",
+        "<list> -> <value>: once",
+        "<list> -> <value>: many",
+        "<list> -> ',': absent",
+        "<list> -> ',': once",
+        "<list> -> ',': many",
+        "<value> -> <number>: absent",
+        "<value> -> <number>: once",
+        "<value> -> <word>: absent",
+        "<value> -> <word>: once",
+        "<value> -> <list>: absent",
+        "<value> -> <list>: once",
+        "<number> -> '1': absent",
+        "<number> -> '1': once",
+        "<number> -> '2': absent",
+        "<number> -> '2': once",
+        "<word> -> 'a': absent",
+        "<word> -> 'a': once",
+        "<word> -> 'b': absent",
+        "<word> -> 'b': once",
     ]
 
 
 def test_items_for_bounded_repetitions():
     # <b>{2,3} and <d>{2} are always "many": no choice, no item.
     assert ids(recorded("reps", []).symbol_count_items()) == [
-        "<start> -> <a>: once", "<start> -> <a>: many",
-        "<start> -> <c>: absent", "<start> -> <c>: once",
-        "<d> -> r'[dD]': absent", "<d> -> r'[dD]': once",
-        "<d> -> 'd': absent", "<d> -> 'd': once",
+        "<start> -> <a>: once",
+        "<start> -> <a>: many",
+        "<start> -> <c>: absent",
+        "<start> -> <c>: once",
+        "<d> -> r'[dD]': absent",
+        "<d> -> r'[dD]': once",
+        "<d> -> 'd': absent",
+        "<d> -> 'd': once",
     ]
 
 
 def test_items_for_computed_repetition_get_all_buckets():
     assert ids(recorded("count", []).symbol_count_items())[:3] == [
-        "<start> -> <x>: absent", "<start> -> <x>: once", "<start> -> <x>: many"]
+        "<start> -> <x>: absent",
+        "<start> -> <x>: once",
+        "<start> -> <x>: many",
+    ]
 
 
 def test_item_fields():
     item = recorded("list", []).symbol_count_items()[3]
-    assert item == {"id": "<list> -> ',': absent", "rule": "<list>", "symbol": "','",
-                    "bucket": "absent", "hits": 0, "first_tree": None}
+    assert item == {
+        "id": "<list> -> ',': absent",
+        "rule": "<list>",
+        "symbol": "','",
+        "bucket": "absent",
+        "hits": 0,
+        "first_tree": None,
+    }
 
 
 def test_symbol_counting():
-    items = {i["id"]: i for i in recorded("list", ["[1]", "[1,2]"]).symbol_count_items()}
-    assert sorted(i for i, item in items.items() if item["hits"]) == sorted([
-        "<list> -> <value>: once", "<list> -> <value>: many",
-        "<list> -> ',': absent", "<list> -> ',': once",
-        "<value> -> <number>: once", "<value> -> <word>: absent", "<value> -> <list>: absent",
-        "<number> -> '1': absent", "<number> -> '1': once",
-        "<number> -> '2': absent", "<number> -> '2': once",
-    ])
-    assert (items["<value> -> <number>: once"]["hits"],
-            items["<value> -> <number>: once"]["first_tree"]) == (3, 0)
-    assert (items["<list> -> <value>: many"]["hits"],
-            items["<list> -> <value>: many"]["first_tree"]) == (1, 1)
+    items = {
+        i["id"]: i for i in recorded("list", ["[1]", "[1,2]"]).symbol_count_items()
+    }
+    assert sorted(i for i, item in items.items() if item["hits"]) == sorted(
+        [
+            "<list> -> <value>: once",
+            "<list> -> <value>: many",
+            "<list> -> ',': absent",
+            "<list> -> ',': once",
+            "<value> -> <number>: once",
+            "<value> -> <word>: absent",
+            "<value> -> <list>: absent",
+            "<number> -> '1': absent",
+            "<number> -> '1': once",
+            "<number> -> '2': absent",
+            "<number> -> '2': once",
+        ]
+    )
+    assert (
+        items["<value> -> <number>: once"]["hits"],
+        items["<value> -> <number>: once"]["first_tree"],
+    ) == (3, 0)
+    assert (
+        items["<list> -> <value>: many"]["hits"],
+        items["<list> -> <value>: many"]["first_tree"],
+    ) == (1, 1)
     assert items["<list> -> <value>: absent"]["first_tree"] is None
 
 
@@ -483,8 +579,10 @@ def test_nonterminal_items_are_the_reachable_ones_in_spec_order():
 def test_accepts_uses_full_match():
     grammar, _ = load_spec(spec_path("regex"))
     rule_terminal = grammar.rules[NonTerminal("<start>")].symbol
-    assert accepts(rule_terminal, Terminal("xyy"))       # a prefix match would stop after "x"
-    assert accepts(rule_terminal, Terminal(b"xyy"))      # bytes leaf, str regex
+    assert accepts(
+        rule_terminal, Terminal("xyy")
+    )  # a prefix match would stop after "x"
+    assert accepts(rule_terminal, Terminal(b"xyy"))  # bytes leaf, str regex
     assert not accepts(rule_terminal, Terminal("xyz"))
     assert accepts(Terminal("ab"), Terminal("ab"))
     assert not accepts(Terminal("ab"), Terminal("abc"))
@@ -497,20 +595,27 @@ def test_check_accepts_a_fitting_tree():
 
 def test_check_rejects_wrong_root():
     grammar, _, (tree,) = parsed("list", ["[1]"])
-    assert GrammarRecorder(grammar).check(tree.children[0]) == "root is <list>, not <start>"
+    assert (
+        GrammarRecorder(grammar).check(tree.children[0])
+        == "root is <list>, not <start>"
+    )
 
 
 def test_check_rejects_unknown_nonterminal():
     _, _, (tree,) = parsed("list", ["[1]"])
     grammar, _ = load_spec(spec_path("reps"))
-    assert GrammarRecorder(grammar).check(tree) == "<list> is not defined in the grammar"
+    assert (
+        GrammarRecorder(grammar).check(tree) == "<list> is not defined in the grammar"
+    )
 
 
 def test_check_rejects_child_the_rule_does_not_mention():
     _, _, (tree,) = parsed("reps", ["abbdd"])
     grammar, _ = load_spec(spec_path("shuffled"))
-    assert (GrammarRecorder(grammar).check(tree)
-            == "<start> has a child <d> that its rule does not mention")
+    assert (
+        GrammarRecorder(grammar).check(tree)
+        == "<start> has a child <d> that its rule does not mention"
+    )
 ```
 
 - [ ] **Step 3: Run the tests to verify they fail**
@@ -528,12 +633,16 @@ def possible_buckets(node, symbol):
     if isinstance(node, (TerminalNode, NonTerminalNode)):
         return frozenset({1 if node.symbol == symbol else 0})
     if isinstance(node, Alternative):
-        return frozenset().union(*(possible_buckets(a, symbol) for a in node.alternatives))
+        return frozenset().union(
+            *(possible_buckets(a, symbol) for a in node.alternatives)
+        )
     if isinstance(node, Concatenation):
         return _capped_sum(possible_buckets(n, symbol) for n in node.nodes)
     if isinstance(node, Repetition):  # also Star, Plus, Option
         inner = possible_buckets(node.node, symbol)
-        low, high = (0, None) if node.bounds_constraint is not None else (node.min, node.max)
+        low, high = (
+            (0, None) if node.bounds_constraint is not None else (node.min, node.max)
+        )
         # With sums capped at 2, three consecutive iteration counts already give every outcome.
         counts = [k for k in (low, low + 1, low + 2) if high is None or k <= high]
         return frozenset().union(*(_capped_sum([inner] * k) for k in counts))
@@ -552,9 +661,16 @@ def accepts(rule_terminal, leaf_terminal):
     rule_value, leaf_value = rule_terminal.value(), leaf_terminal.value()
     bits = TreeValueType.TRAILING_BITS_ONLY
     if rule_value.is_type(bits) or leaf_value.is_type(bits):
-        return (rule_value.is_type(bits) and leaf_value.is_type(bits)
-                and rule_value.to_int() == leaf_value.to_int())
-    word = leaf_value.to_string() if leaf_value.is_type(TreeValueType.STRING) else leaf_value.to_bytes()
+        return (
+            rule_value.is_type(bits)
+            and leaf_value.is_type(bits)
+            and rule_value.to_int() == leaf_value.to_int()
+        )
+    word = (
+        leaf_value.to_string()
+        if leaf_value.is_type(TreeValueType.STRING)
+        else leaf_value.to_bytes()
+    )
     pattern, word = rule_terminal._align_type(word)
     if rule_terminal.is_regex:
         return _compile(pattern).fullmatch(word) is not None
@@ -609,7 +725,10 @@ def recorded(name, inputs):
 
 
 def rows(items):
-    return [(i["path"], i["kind"], i["true"], i["false"], i["vacuous"], i["state"]) for i in items]
+    return [
+        (i["path"], i["kind"], i["true"], i["false"], i["vacuous"], i["state"])
+        for i in items
+    ]
 
 
 def test_counts_for_every_node():
@@ -632,14 +751,21 @@ def test_quantifier_over_nothing_is_vacuous_and_its_body_never_runs():
     assert by_path["constraint 1"]["state"] == "never"
     assert by_path["constraint 1"]["vacuous"] == 1
     assert by_path["constraint 1 / forall / body"]["state"] == "never"
-    assert by_path["constraint 3"]["state"] == "never"      # exists over nothing: vacuous, not false
+    assert (
+        by_path["constraint 3"]["state"] == "never"
+    )  # exists over nothing: vacuous, not false
 
 
 def test_first_tree_indices():
     by_path = {i["path"]: i for i in recorded("constraints", ["", "1a", "3"])}
-    assert (by_path["constraint 1"]["first_true"], by_path["constraint 1"]["first_false"]) == (1, 2)
-    assert (by_path["constraint 2 / or / operand 2"]["first_true"],
-            by_path["constraint 2 / or / operand 2"]["first_false"]) == (None, 0)
+    assert (
+        by_path["constraint 1"]["first_true"],
+        by_path["constraint 1"]["first_false"],
+    ) == (1, 2)
+    assert (
+        by_path["constraint 2 / or / operand 2"]["first_true"],
+        by_path["constraint 2 / or / operand 2"]["first_false"],
+    ) == (None, 0)
 
 
 def test_id_is_path_and_text():
@@ -650,11 +776,19 @@ def test_id_is_path_and_text():
 
 def test_same_tree_twice_is_counted_twice():
     assert rows(recorded("constraints", ["1a", "1a"]))[1] == (
-        "constraint 1 / forall / body", "expression", 2, 0, 0, "only-true")
+        "constraint 1 / forall / body",
+        "expression",
+        2,
+        0,
+        0,
+        "only-true",
+    )
 
 
 def test_repetition_bounds_constraint():
-    assert rows(recorded("count", ["2xx"])) == [("constraint 1", "repetition", 1, 0, 0, "only-true")]
+    assert rows(recorded("count", ["2xx"])) == [
+        ("constraint 1", "repetition", 1, 0, 0, "only-true")
+    ]
 
 
 def test_repetition_bounds_is_vacuous_without_that_repetition():
@@ -704,7 +838,7 @@ def _wrap(self, node, item):
         node.combinations = combinations
 
     def fitness(tree, scope=None, local_variables=None):
-        node.cache.clear()                  # every evaluation must really run
+        node.cache.clear()  # every evaluation must really run
         real_before = self._real
         matches[0] = None
         result = original_fitness(tree, scope, local_variables)
@@ -712,11 +846,13 @@ def _wrap(self, node, item):
             real = bool(matches[0])
         elif item["kind"] == "repetition":
             real = bool(tree.find_by_origin(node.repetition_id))
-        else:                               # composite: did any leaf below really evaluate?
+        else:  # composite: did any leaf below really evaluate?
             real = self._real > real_before
         if real and item["kind"] in ("comparison", "expression", "repetition"):
             self._real += 1
-        self._count(item, "vacuous" if not real else "true" if result.success else "false")
+        self._count(
+            item, "vacuous" if not real else "true" if result.success else "false"
+        )
         return result
 
     node.fitness = fitness
@@ -804,14 +940,21 @@ def test_partial_coverage_of_a_helper():
         "missing_lines": [{"line": 4, "text": "return False"}],
         "missing_branches": [[2, 4]],
     }
-    assert sorted(line_first) == [-1, 0, 0]     # def at load time, two body lines at tree 0
+    assert sorted(line_first) == [
+        -1,
+        0,
+        0,
+    ]  # def at load time, two body lines at tree 0
     assert branch_first == [0]
 
 
 def test_full_coverage_of_a_helper():
     report, line_first, branch_first = run("constraints", ["1a", "3"])
     small = by_name(report)["small"]
-    assert (small["lines"], small["branches"]) == ({"covered": 3, "total": 3}, {"covered": 2, "total": 2})
+    assert (small["lines"], small["branches"]) == (
+        {"covered": 3, "total": 3},
+        {"covered": 2, "total": 2},
+    )
     assert (small["missing_lines"], small["missing_branches"]) == ([], [])
     assert sorted(line_first) == [-1, 0, 0, 1]
     assert sorted(branch_first) == [0, 1]
@@ -828,7 +971,9 @@ def test_code_inside_exec_is_measured():
     small = by_name(report)["small"]
     assert small["lines"] == {"covered": 2, "total": 3}
     assert small["missing_lines"] == [{"line": 5, "text": "return False"}]
-    assert sum(f["lines"]["total"] for f in report["functions"]) == 5   # exec statement, def, 3 body lines
+    assert (
+        sum(f["lines"]["total"] for f in report["functions"]) == 5
+    )  # exec statement, def, 3 body lines
 
 
 def test_spec_without_code():
@@ -854,16 +999,19 @@ The patch and the `exec` replacement are the parts the tests do not determine:
 ```python
 def _patched_run_code(self_cov, original):
     def run_code(spec, filename="<input_>"):
-        if filename.startswith("<"):                 # "<stdlib>" and other non-file sources
+        if filename.startswith("<"):  # "<stdlib>" and other non-file sources
             return original(spec, filename)
         text = spec.code_text
         path = self_cov._write("spec_code.py", text)
         spec.global_vars["exec"] = self_cov._traced_exec
-        spec.code_text = compile(text, path, "exec")  # run_code exec()s whatever code_text holds
+        spec.code_text = compile(
+            text, path, "exec"
+        )  # run_code exec()s whatever code_text holds
         try:
             return original(spec, filename)
         finally:
             spec.code_text = text
+
     return run_code
 
 
@@ -875,7 +1023,9 @@ def _traced_exec(self, source, globals=None, locals=None):
         locals = globals
     if isinstance(source, str):
         self._exec_count += 1
-        source = compile(source, self._write(f"spec_exec_{self._exec_count}.py", source), "exec")
+        source = compile(
+            source, self._write(f"spec_exec_{self._exec_count}.py", source), "exec"
+        )
     builtins.exec(source, globals, locals)
 ```
 
@@ -940,13 +1090,22 @@ def test_summary_and_trees(trees_dir):
         "helper_lines": {"covered": 4, "total": 4},
         "helper_branches": {"covered": 2, "total": 2},
     }
-    assert [len(result[key]) for key in ("nonterminals", "symbol_counts", "constraints")] == [4, 17, 10]
+    assert [
+        len(result[key]) for key in ("nonterminals", "symbol_counts", "constraints")
+    ] == [4, 17, 10]
 
 
 def test_growth_curve(trees_dir):
     growth = measure(spec_path("constraints"), trees_dir)["growth"]
-    keys = ("tree", "nonterminals", "symbol_counts", "constraints_exercised",
-            "constraints_fully_covered", "helper_lines", "helper_branches")
+    keys = (
+        "tree",
+        "nonterminals",
+        "symbol_counts",
+        "constraints_exercised",
+        "constraints_fully_covered",
+        "helper_lines",
+        "helper_branches",
+    )
     assert [tuple(entry[key] for key in keys) for entry in growth] == [
         ("t000.pickle#0", 1, 1, 6, 0, 1, 0),
         ("t001.pickle#0", 4, 11, 10, 0, 3, 1),
@@ -966,21 +1125,34 @@ def test_skipped_tree_contributes_nothing(trees_dir):
     (trees_dir / "zzz.pickle").write_bytes(pickle.dumps(foreign))
     result = measure(spec_path("constraints"), trees_dir)
     assert result["trees"] == {
-        "total": 4, "used": 3, "failed": [],
-        "skipped": [{"tree": "zzz.pickle#0", "reason": "<list> is not defined in the grammar"}]}
-    assert (result["summary"], result["growth"]) == (baseline["summary"], baseline["growth"])
+        "total": 4,
+        "used": 3,
+        "failed": [],
+        "skipped": [
+            {"tree": "zzz.pickle#0", "reason": "<list> is not defined in the grammar"}
+        ],
+    }
+    assert (result["summary"], result["growth"]) == (
+        baseline["summary"],
+        baseline["growth"],
+    )
 
 
 def test_failing_constraint_evaluation_is_reported(trees_dir, monkeypatch):
     def boom(self, tree, tree_index):
         raise RuntimeError("boom")
+
     monkeypatch.setattr(ConstraintRecorder, "record", boom)
     result = measure(spec_path("constraints"), trees_dir)
     assert result["trees"]["used"] == 3
     assert result["trees"]["failed"] == [
-        {"tree": f"t00{i}.pickle#0", "reason": "RuntimeError: boom"} for i in range(3)]
+        {"tree": f"t00{i}.pickle#0", "reason": "RuntimeError: boom"} for i in range(3)
+    ]
     assert len(result["growth"]) == 3
-    assert result["summary"]["nonterminals"] == {"covered": 4, "total": 4}   # grammar counts stay
+    assert result["summary"]["nonterminals"] == {
+        "covered": 4,
+        "total": 4,
+    }  # grammar counts stay
 
 
 def test_empty_directory(tmp_path):
@@ -1071,11 +1243,14 @@ def test_report(trees_dir):
         "Constraints      exercised 10 / 10 (100.0%), fully covered 0 / 10 (0.0%)",
         "Helper code      lines 3 / 4 (75.0%), branches 1 / 2 (50.0%)",
     ]
-    assert "Uncovered nonterminals:" not in text          # nothing to list
+    assert "Uncovered nonterminals:" not in text  # nothing to list
     assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
     assert "Constraints not fully covered:\n" in text
     assert "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n" in text
-    assert "Helper code not covered:\n  small: 2 / 3 lines, 1 / 2 branches\n      return False\n" in text
+    assert (
+        "Helper code not covered:\n  small: 2 / 3 lines, 1 / 2 branches\n      return False\n"
+        in text
+    )
     assert "Skipped trees:" not in text and "Failed trees:" not in text
 
 
@@ -1096,7 +1271,9 @@ def test_percent_of_zero(tmp_path):
 
 def test_cli_prints_report_and_writes_json(trees_dir, tmp_path, capsys):
     out = tmp_path / "result.json"
-    assert main([str(spec_path("constraints")), str(trees_dir), "--json", str(out)]) == 0
+    assert (
+        main([str(spec_path("constraints")), str(trees_dir), "--json", str(out)]) == 0
+    )
     assert capsys.readouterr().out.startswith("fandango-coverage: ")
     assert json.loads(out.read_text()) == measure(spec_path("constraints"), trees_dir)
 
@@ -1114,16 +1291,47 @@ def test_cli_bad_spec(tmp_path, capsys):
 
 def test_end_to_end_with_fandango_fuzz(tmp_path):
     fandango = Path(sys.executable).parent / "fandango"
-    subprocess.run([str(fandango), "fuzz", "-f", str(spec_path("constraints")), "-n", "5",
-                    "--format=pickle", "-d", str(tmp_path / "trees")],
-                   check=True, timeout=300, capture_output=True)
+    subprocess.run(
+        [
+            str(fandango),
+            "fuzz",
+            "-f",
+            str(spec_path("constraints")),
+            "-n",
+            "5",
+            "--format=pickle",
+            "-d",
+            str(tmp_path / "trees"),
+        ],
+        check=True,
+        timeout=300,
+        capture_output=True,
+    )
     out = tmp_path / "result.json"
-    assert main([str(spec_path("constraints")), str(tmp_path / "trees"), "--json", str(out)]) == 0
+    assert (
+        main(
+            [str(spec_path("constraints")), str(tmp_path / "trees"), "--json", str(out)]
+        )
+        == 0
+    )
     result = json.loads(out.read_text())
-    assert (result["trees"]["used"], result["trees"]["skipped"], result["trees"]["failed"]) == (5, [], [])
-    assert result["growth"][-1]["symbol_counts"] == result["summary"]["symbol_counts"]["covered"]
-    assert result["growth"][-1]["helper_lines"] == result["summary"]["helper_lines"]["covered"]
-    assert result["growth"][-1]["helper_branches"] == result["summary"]["helper_branches"]["covered"]
+    assert (
+        result["trees"]["used"],
+        result["trees"]["skipped"],
+        result["trees"]["failed"],
+    ) == (5, [], [])
+    assert (
+        result["growth"][-1]["symbol_counts"]
+        == result["summary"]["symbol_counts"]["covered"]
+    )
+    assert (
+        result["growth"][-1]["helper_lines"]
+        == result["summary"]["helper_lines"]["covered"]
+    )
+    assert (
+        result["growth"][-1]["helper_branches"]
+        == result["summary"]["helper_branches"]["covered"]
+    )
 ```
 
 - [ ] **Step 2: Run the tests to verify they fail**

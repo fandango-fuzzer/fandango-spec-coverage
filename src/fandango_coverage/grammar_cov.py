@@ -25,12 +25,16 @@ def possible_buckets(node: Node, symbol: Symbol) -> frozenset[int]:
     if isinstance(node, (TerminalNode, NonTerminalNode)):
         return frozenset({1 if node.symbol == symbol else 0})
     if isinstance(node, Alternative):
-        return frozenset[int]().union(*(possible_buckets(a, symbol) for a in node.alternatives))
+        return frozenset[int]().union(
+            *(possible_buckets(a, symbol) for a in node.alternatives)
+        )
     if isinstance(node, Concatenation):
         return _capped_sum(possible_buckets(n, symbol) for n in node.nodes)
     if isinstance(node, Repetition):  # also Star, Plus, Option
         inner = possible_buckets(node.node, symbol)
-        low, high = (0, None) if node.bounds_constraint is not None else (node.min, node.max)
+        low, high = (
+            (0, None) if node.bounds_constraint is not None else (node.min, node.max)
+        )
         # With sums capped at 2, three consecutive iteration counts already give every outcome.
         counts = [k for k in (low, low + 1, low + 2) if high is None or k <= high]
         return frozenset[int]().union(*(_capped_sum([inner] * k) for k in counts))
@@ -49,9 +53,16 @@ def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     rule_value, leaf_value = rule_terminal.value(), leaf_terminal.value()
     bits = TreeValueType.TRAILING_BITS_ONLY
     if rule_value.is_type(bits) or leaf_value.is_type(bits):
-        return (rule_value.is_type(bits) and leaf_value.is_type(bits)
-                and rule_value.to_int() == leaf_value.to_int())
-    word = leaf_value.to_string() if leaf_value.is_type(TreeValueType.STRING) else leaf_value.to_bytes()
+        return (
+            rule_value.is_type(bits)
+            and leaf_value.is_type(bits)
+            and rule_value.to_int() == leaf_value.to_int()
+        )
+    word = (
+        leaf_value.to_string()
+        if leaf_value.is_type(TreeValueType.STRING)
+        else leaf_value.to_bytes()
+    )
     pattern, word = rule_terminal._align_type(word)
     if rule_terminal.is_regex:
         return _compile(pattern).fullmatch(word) is not None
@@ -71,7 +82,9 @@ def _rule_symbols(node: Node) -> list[Symbol]:
         parts = [node.node]
     else:
         raise NotImplementedError(f"unsupported grammar node: {type(node).__name__}")
-    return list(dict.fromkeys(symbol for part in parts for symbol in _rule_symbols(part)))
+    return list(
+        dict.fromkeys(symbol for part in parts for symbol in _rule_symbols(part))
+    )
 
 
 def _bump(item: NonterminalItem | SymbolCountItem, tree_index: int) -> None:
@@ -84,11 +97,17 @@ class GrammarRecorder:
     def __init__(self, grammar: Grammar) -> None:
         self._rules = grammar.rules
         self._start = NonTerminal("<start>")
-        self._symbols: dict[Symbol, list[Symbol]] = {}  # reachable nonterminal -> symbols of its rule
+        self._symbols: dict[
+            Symbol, list[Symbol]
+        ] = {}  # reachable nonterminal -> symbols of its rule
         todo: list[Symbol] = [self._start]
         while todo:
             symbol = todo.pop()
-            if isinstance(symbol, NonTerminal) and symbol in self._rules and symbol not in self._symbols:
+            if (
+                isinstance(symbol, NonTerminal)
+                and symbol in self._rules
+                and symbol not in self._symbols
+            ):
                 self._symbols[symbol] = _rule_symbols(self._rules[symbol])
                 todo.extend(self._symbols[symbol])
 
@@ -99,7 +118,11 @@ class GrammarRecorder:
             if nonterminal not in self._symbols:
                 continue
             name = nonterminal.format_as_spec()
-            self._nonterminals[nonterminal] = {"id": name, "hits": 0, "first_tree": None}
+            self._nonterminals[nonterminal] = {
+                "id": name,
+                "hits": 0,
+                "first_tree": None,
+            }
             for symbol in self._symbols[nonterminal]:
                 buckets = possible_buckets(rule, symbol)
                 if len(buckets) < 2:
@@ -107,8 +130,13 @@ class GrammarRecorder:
                 text = symbol.format_as_spec()
                 for bucket in sorted(buckets):
                     self._counts[nonterminal, symbol, bucket] = {
-                        "id": f"{name} -> {text}: {BUCKETS[bucket]}", "rule": name, "symbol": text,
-                        "bucket": BUCKETS[bucket], "hits": 0, "first_tree": None}
+                        "id": f"{name} -> {text}: {BUCKETS[bucket]}",
+                        "rule": name,
+                        "symbol": text,
+                        "bucket": BUCKETS[bucket],
+                        "hits": 0,
+                        "first_tree": None,
+                    }
 
     def check(self, tree: DerivationTree) -> str | None:
         """Why the tree does not fit the grammar, or None if it does."""
@@ -121,10 +149,14 @@ class GrammarRecorder:
                 if child.symbol.is_terminal:
                     continue
                 if child.symbol not in self._rules:
-                    return f"{child.symbol.format_as_spec()} is not defined in the grammar"
+                    return (
+                        f"{child.symbol.format_as_spec()} is not defined in the grammar"
+                    )
                 if child.symbol not in self._symbols.get(node.symbol, ()):
-                    return (f"{node.symbol.format_as_spec()} has a child "
-                            f"{child.symbol.format_as_spec()} that its rule does not mention")
+                    return (
+                        f"{node.symbol.format_as_spec()} has a child "
+                        f"{child.symbol.format_as_spec()} that its rule does not mention"
+                    )
             stack.extend(reversed(node.children))
         return None
 

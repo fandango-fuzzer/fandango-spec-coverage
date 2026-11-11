@@ -1,6 +1,5 @@
 """Coverage of a Fandango spec by a set of pickled derivation trees."""
 
-import gc
 import logging
 from collections.abc import Iterable, Sequence
 from itertools import accumulate
@@ -35,9 +34,6 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
     total = 0
     with HelperCoverage() as helpers:
         grammar, constraints = load_spec(spec_path)
-        # A spec may switch the collector off (to load or generate faster); trees are
-        # cyclic, so without it none of them would ever be freed.
-        gc.enable()
         try:
             grammar_recorder = GrammarRecorder(grammar)
             constraint_recorder = ConstraintRecorder(constraints)
@@ -49,7 +45,9 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             total += 1
             reason = error if tree is None else grammar_recorder.check(tree)
             if tree is None or reason is not None:
-                reason = reason or "unreadable"  # iter_trees gives a reason whenever it gives no tree
+                reason = (
+                    reason or "unreadable"
+                )  # iter_trees gives a reason whenever it gives no tree
                 log.warning("skipping %s: %s", tree_id, reason)
                 skipped.append({"tree": tree_id, "reason": reason})
                 continue
@@ -87,8 +85,11 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             "symbol_counts": _covered(symbol_counts),
             "constraints": {
                 "exercised": sum(1 for c in constraint_items if c["state"] != "never"),
-                "fully_covered": sum(1 for c in constraint_items if c["state"] == "both"),
-                "total": len(constraint_items)},
+                "fully_covered": sum(
+                    1 for c in constraint_items if c["state"] == "both"
+                ),
+                "total": len(constraint_items),
+            },
             "helper_lines": _total([f["lines"] for f in functions]),
             "helper_branches": _total([f["branches"] for f in functions]),
         },
@@ -96,14 +97,18 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
         "symbol_counts": symbol_counts,
         "constraints": constraint_items,
         "helpers": helper_report,
-        "growth": [{"tree": tree_id,
-                    "nonterminals": nonterminal_curve[i],
-                    "symbol_counts": symbol_curve[i],
-                    "constraints_exercised": exercised_curve[i],
-                    "constraints_fully_covered": covered_curve[i],
-                    "helper_lines": line_curve[i],
-                    "helper_branches": branch_curve[i]}
-                   for i, tree_id in enumerate(used)],
+        "growth": [
+            {
+                "tree": tree_id,
+                "nonterminals": nonterminal_curve[i],
+                "symbol_counts": symbol_curve[i],
+                "constraints_exercised": exercised_curve[i],
+                "constraints_fully_covered": covered_curve[i],
+                "helper_lines": line_curve[i],
+                "helper_branches": branch_curve[i],
+            }
+            for i, tree_id in enumerate(used)
+        ],
     }
 
 
@@ -112,12 +117,19 @@ def _covered(items: Sequence[NonterminalItem | SymbolCountItem]) -> Count:
 
 
 def _total(counts: Sequence[Count]) -> Count:
-    return {"covered": sum(c["covered"] for c in counts), "total": sum(c["total"] for c in counts)}
+    return {
+        "covered": sum(c["covered"] for c in counts),
+        "total": sum(c["total"] for c in counts),
+    }
 
 
 def _first_exercised(item: ConstraintItem) -> int | None:
     """The first tree on which the constraint was really evaluated."""
-    firsts = [first for first in (item["first_true"], item["first_false"]) if first is not None]
+    firsts = [
+        first
+        for first in (item["first_true"], item["first_false"])
+        if first is not None
+    ]
     return min(firsts, default=None)
 
 
