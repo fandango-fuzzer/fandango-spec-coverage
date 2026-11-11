@@ -82,6 +82,10 @@ constraints not lazy (so every operand of `and` / `or` is evaluated).
   one-tree-per-file (`-d`) and concatenated (`-o`) output work.
 - A tree is identified as `relative/path#index` (index of the pickle within
   its file).
+- After unpickling, the cached hashes on every tree node and symbol are
+  reset. Fandango pickles those caches, and Python's string hashes differ
+  between processes, so without the reset an unpickled `<start>` is not
+  found in the freshly parsed grammar.
 - Unpickling runs arbitrary code. The tool is for trees you produced
   yourself; the README says so.
 
@@ -173,18 +177,21 @@ filters written *inside* a leaf's Python expression are not broken down
 further. (Top-level `and` / `or` are not affected: Fandango turns those into
 conjunction and disjunction nodes itself.)
 
-Each item records three counts, per evaluation (not per tree):
+Each item records three counts, per evaluation (not per tree). An
+evaluation is one call of the node by Fandango: once per tree for a
+top-level constraint, once per bound element for the body of a quantifier.
 
 - `true`, `false`: outcomes of non-vacuous evaluations.
-- `vacuous`: evaluations that checked nothing. A leaf evaluation is vacuous
-  when the tree contains no match for the nonterminals it refers to
-  (Fandango then counts it as satisfied). A composite node's evaluation is
-  vacuous when no leaf below it was evaluated non-vacuously, for example a
-  `forall` over zero elements.
+- `vacuous`: evaluations that checked nothing. A comparison or expression
+  leaf is vacuous when the tree contains no match for the nonterminals it
+  refers to (Fandango then counts it as satisfied). A repetition-bounds
+  constraint is vacuous when the tree has no node produced by that
+  repetition. A composite node's evaluation is vacuous when no leaf below
+  it was evaluated non-vacuously, for example a `forall` over zero elements.
 
-A leaf evaluated on several matches in one tree counts each match. If
-evaluating an expression raises, Fandango reports the error and treats that
-match as not satisfied; it is counted as `false`.
+The outcome is the one Fandango reports. A leaf evaluated on several
+matches at once is `true` only if all of them hold. What happens when an
+expression raises is Fandango's decision, not the tool's.
 
 Each item ends in one of four states:
 
@@ -205,8 +212,9 @@ information, not a defect.
 - Each node's `fitness` method is wrapped on the instance to record the
   result of every call. Node caches are cleared before each call so that
   every evaluation is observed.
-- Leaves additionally have `combinations` wrapped, to learn how many matches
-  were evaluated and so tell vacuous from real.
+- Comparison and expression leaves additionally have `combinations`
+  wrapped, to learn whether any match was evaluated and so tell vacuous
+  from real.
 
 Then each top-level constraint's `fitness(tree)` is called once per tree.
 
@@ -230,7 +238,15 @@ reported.
 `measure` so that the spec's code is compiled under the temporary file's
 name instead of as an anonymous string. Nothing else about its execution
 changes. Final numbers come from `coverage.py`'s JSON report, which already
-breaks results down by function.
+breaks results down by function. Statements outside any function are
+reported under the name `<module>`.
+
+**Code inside `exec`.** Some specs wrap all their helpers in
+`exec('''...''')` (`jpg.fan` and `pdf.fan` do, holding 168 functions between
+them). Run as is, `coverage.py` sees one `exec` statement and nothing
+inside it. The spec code therefore runs with an `exec` that compiles string
+sources under their own temporary file names, so that code is measured
+too. Line numbers there are relative to the string.
 
 **Known limitation.** Checking trees never runs generators (`:=`). Helper
 functions used only by generators show as uncovered. They are reported as
@@ -257,7 +273,8 @@ reports can be diffed.
 
 - Nonterminal: its name, `<expr>`.
 - Symbol-count item: rule name, symbol and bucket, e.g.
-  `<list> -> <item>: absent` or `<list> -> ",": many`.
+  `<list> -> <item>: absent` or `<list> -> ',': many`. Symbols are written
+  the way Fandango prints them.
 - Constraint item: index of the constraint in the spec, path through its
   node tree, and the node's text, e.g.
   `constraint 3 / or / operand 1: int(<a>) > 5`.
@@ -271,12 +288,12 @@ Rule names, function names and item texts can be searched for in the spec.
 ### Text
 
 ```
-fandango-coverage: spec.fan, 1200 trees (3 skipped)
+fandango-coverage: spec.fan, 1200 trees (3 skipped, 0 failed)
 
-Nonterminals          41 / 45    91.1%
-Symbol counts        118 / 140   84.3%
-Constraints          exercised 52 / 60 (86.7%), fully covered 9 / 60 (15.0%)
-Helper code          lines 310 / 402 (77.1%), branches 88 / 150 (58.7%)
+Nonterminals     41 / 45 (91.1%)
+Symbol counts    118 / 140 (84.3%)
+Constraints      exercised 52 / 60 (86.7%), fully covered 9 / 60 (15.0%)
+Helper code      lines 310 / 402 (77.1%), branches 88 / 150 (58.7%)
 
 Uncovered nonterminals:
   <escape>
@@ -320,10 +337,12 @@ Item lists are in spec order, so two reports for the same spec line up.
 ```
 src/fandango_coverage/
   __init__.py        exports measure, render_text
-  load.py            parse spec, patch run_code, iterate and check pickled trees
-  grammar_cov.py     possible buckets per rule and symbol, child counting
+  load.py            parse spec, iterate pickled trees, reset stale hashes
+  grammar_cov.py     possible buckets per rule and symbol, tree check,
+                     child counting
   constraint_cov.py  node wrapping, counting
-  helper_cov.py      coverage.py setup, sampling, final per-function report
+  helper_cov.py      run_code patch, exec interception, coverage.py setup,
+                     sampling, final per-function report
   report.py          render_text
   cli.py             argument parsing, exit codes
 tests/
