@@ -139,6 +139,20 @@ def test_accepts_uses_full_match():
     assert not accepts(Terminal("ab"), Terminal("abc"))
 
 
+def test_accepts_a_literal_whatever_the_leaf_was_parsed_from():
+    # A tree parsed from bytes holds bytes where the grammar has a string.
+    assert accepts(Terminal("ab"), Terminal(b"ab"))
+    assert accepts(Terminal(b"ab"), Terminal("ab"))
+    assert not accepts(Terminal("ab"), Terminal(b"abc"))
+
+
+def test_accepts_a_bit_only_as_that_bit():
+    assert accepts(Terminal(1), Terminal(1))
+    assert not accepts(Terminal(1), Terminal(0))
+    assert not accepts(Terminal("\x01"), Terminal(1))
+    assert not accepts(Terminal(1), Terminal("\x01"))
+
+
 def rejected(grammar, tree):
     """Why the tree does not fit the grammar; nothing of it may have been counted."""
     recorder = GrammarRecorder(reachable_rules(grammar))

@@ -30,20 +30,18 @@ def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     rule_value, leaf_value = rule_terminal.value(), leaf_terminal.value()
     bits = TreeValueType.TRAILING_BITS_ONLY
     if rule_value.is_type(bits) or leaf_value.is_type(bits):
-        return (
-            rule_value.is_type(bits)
-            and leaf_value.is_type(bits)
-            and rule_value.to_int() == leaf_value.to_int()
-        )
+        return rule_value == leaf_value
+    # A leaf parsed from bytes holds bytes where the grammar has a string, and the
+    # other way around: compare with the leaf's own string or bytes, not its TreeValue.
     word = (
         leaf_value.to_string()
         if leaf_value.is_type(TreeValueType.STRING)
         else leaf_value.to_bytes()
     )
+    if not rule_terminal.is_regex:
+        return rule_value == word
     pattern, word = rule_terminal._align_type(word)
-    if rule_terminal.is_regex:
-        return _compile(pattern).fullmatch(word) is not None
-    return pattern == word
+    return _compile(pattern).fullmatch(word) is not None
 
 
 def rule_alternatives(rule: Node) -> list[list[Node]]:
@@ -78,6 +76,10 @@ class Rule:
     it reads, the number of the alternative it enters, or None if it does
     neither. The moves of a state are in order of preference: an earlier
     alternative before a later one, one more round of a repetition before none.
+
+    Fandango's own graph of a grammar (GrammarGraph, for protocols) does not
+    serve here: it walks trees that still have a node for every alternative and
+    repetition, as its parser can keep them. A pickled tree has only the children.
     """
 
     def __init__(self, rule: Node, symbols: list[Symbol]) -> None:
