@@ -52,8 +52,9 @@ class HelperCoverage:
             include=[os.path.join(self._dir, "*")],
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
-        # sys.monitoring, the default from Python 3.14 on, cannot tell contexts apart.
-        # @Claude: Is there any upside of using sys.monitoring over ctrace?
+        # sys.monitoring, the default from Python 3.14 on, is the faster core: it stops
+        # watching a line once that has run. For the same reason it cannot tell contexts
+        # apart, and which trees ran a line is what is asked here: so the C tracer it is.
         self._coverage.set_option("run:core", "ctrace")
         self._coverage.start()
         # coverage.py files every line that runs under the current context; here a
