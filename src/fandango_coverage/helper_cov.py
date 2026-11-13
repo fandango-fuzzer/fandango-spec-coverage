@@ -53,6 +53,7 @@ class HelperCoverage:
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
         # sys.monitoring, the default from Python 3.14 on, cannot tell contexts apart.
+        # @Claude: Is there any upside of using sys.monitoring over ctrace?
         self._coverage.set_option("run:core", "ctrace")
         self._coverage.start()
         # coverage.py files every line that runs under the current context; here a

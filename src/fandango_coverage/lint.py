@@ -57,10 +57,10 @@ def bounds(node: Repetition) -> tuple[int, int | None]:
 
 
 def rounds(node: Repetition) -> list[int]:
-    """How many rounds a repetition can take: of 0, 1, and 2 for two or more."""
+    """The numbers of rounds a repetition can take, 2 standing for two or more."""
     low, high = bounds(node)
-    counts = (k for k in (low, low + 1, low + 2) if high is None or k <= high)
-    return sorted({min(k, 2) for k in counts})
+    most = 2 if high is None else min(high, 2)
+    return list(range(min(low, 2), most + 1))
 
 
 def rule_choices(rule: Node) -> tuple[list[Node], list[Repetition]]:
