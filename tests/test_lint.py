@@ -99,5 +99,25 @@ def test_a_repetition_in_an_ambiguous_alternative_is_ambiguous_too():
     ) in warnings
 
 
+def test_a_repetition_that_only_repeats_another_one_is_reported():
+    warnings = lint(reachable_rules(load_spec(spec_path("roundabout"))[0]))
+    # One warning each, and none about how many rounds these took.
+    # Fandango prints (<a>*)? as <a>*?. Not reported: (<a>{2})* and (<a> <b>*)*.
+    assert [
+        w.replace(" only repeats a repetition; write ", " -> ") for w in warnings
+    ] == [
+        "<r1>: the repetition <a>*? -> <a>* instead",
+        "<r2>: the repetition <a>+? -> <a>* instead",
+        "<r3>: the repetition <a>?* -> <a>* instead",
+        "<r4>: the repetition <a>+* -> <a>* instead",
+        "<r5>: the repetition <a>++ -> <a>+ instead",
+        "<r8>: the repetition <a> <b>+? -> (<a> <b>)* instead",
+        "<r9>: the repetition <a>?+?* -> <a>* instead",  # three inside each other
+    ]
+    assert warnings[0] == (
+        "<r1>: the repetition <a>*? only repeats a repetition; write <a>* instead"
+    )
+
+
 def test_lint_of_a_clean_spec():
     assert lint(reachable_rules(load_spec(spec_path("list"))[0])) == []

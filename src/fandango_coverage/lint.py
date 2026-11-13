@@ -301,11 +301,50 @@ def reachable_rules(grammar: Grammar) -> dict[Symbol, Rule]:
     }
 
 
+OPERATORS = {(0, 1): "?", (0, None): "*", (1, None): "+"}
+
+
+def _nested(rule: Rule) -> list[tuple[list[int], str]]:
+    """The repetitions of a rule that only repeat another one, like `(<a>+)?`.
+
+    For each, the numbers of the two repetitions (or more, if they go on like
+    that), and the one repetition they come to: here `<a>*`.
+    """
+    found: list[tuple[list[int], str]] = []
+    inner: set[int] = set()
+    for number, node in enumerate(rule.repetitions):
+        chain = [number]
+        low, high = bounds(node)
+        body = node.node
+        while (
+            node.bounds_constraint is None
+            and (low, high) in OPERATORS
+            and isinstance(body, Repetition)
+            and body.bounds_constraint is None
+            and bounds(body) in OPERATORS
+        ):
+            inner_low, inner_high = bounds(body)
+            low, high = low * inner_low, 1 if high == inner_high == 1 else None
+            chain.append(rule.repetitions.index(body))
+            body = body.node
+        if len(chain) > 1 and number not in inner:
+            inner.update(chain)
+            text = body.format_as_spec()
+            if not isinstance(body, (TerminalNode, NonTerminalNode)):
+                text = f"({text})"  # Fandango prints a group without them
+            found.append((chain, text + OPERATORS[low, high]))
+    return found
+
+
 def lint(rules: Mapping[Symbol, Rule]) -> list[str]:
-    """One warning for every ambiguous alternative and repetition; empty if there is none."""
+    """What the children of a node do not always tell, and what is written in a
+    roundabout way: one warning for each; empty if there is none."""
     warnings = []
     for nonterminal, rule in rules.items():
+        name = nonterminal.format_as_spec()
         marks = rule.ambiguous()
+        nested = _nested(rule)
+        told = {number for chain, _ in nested for number in chain}  # warned about below
         unclear = [
             f"whether the alternative {rule.alternatives[mark].format_as_spec()} was used"
             for mark in marks
@@ -313,10 +352,16 @@ def lint(rules: Mapping[Symbol, Rule]) -> list[str]:
         ] + [
             f"how many rounds the repetition {rule.repetitions[number].format_as_spec()} took"
             for number in dict.fromkeys(m[0] for m in marks if isinstance(m, tuple))
+            if number not in told
         ]
         warnings += [
-            f"{nonterminal.format_as_spec()}: the children of a node do not always "
-            f"tell {what}; give it a nonterminal of its own"
+            f"{name}: the children of a node do not always tell {what}; "
+            "give it a nonterminal of its own"
             for what in unclear
+        ]
+        warnings += [
+            f"{name}: the repetition {rule.repetitions[chain[0]].format_as_spec()} "
+            f"only repeats a repetition; write {single} instead"
+            for chain, single in nested
         ]
     return warnings

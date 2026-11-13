@@ -36,8 +36,10 @@ spec.fan: <x>: the children of a node do not always tell whether the alternative
 ```
 
 Here `<x> ::= <a>? <b> | <b>`, and a lone `<b>` fits both alternatives. Moving
-`<a>? <b>` into a rule of its own settles it. The exit status is 1 if anything
-is reported. No trees are needed.
+`<a>? <b>` into a rule of its own settles it. The linter also reports a
+repetition that only repeats another one, such as `(<a>+)?`, with the one
+repetition to write instead (`<a>*`). The exit status is 1 if anything is
+reported. No trees are needed.
 
 Then generate trees and measure:
 
