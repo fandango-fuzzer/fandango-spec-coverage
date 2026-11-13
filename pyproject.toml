@@ -28,6 +28,8 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py311"
 src = ["src", "tests"]
+# Files for the Fandango repository; they follow its import order.
+extend-exclude = ["docs/upstream/spec-printing"]
 
 [tool.ruff.lint]
 select = ["E", "F", "B", "I"]

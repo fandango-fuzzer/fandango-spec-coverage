@@ -4,12 +4,18 @@ Observed on Fandango `main` at `1764477` (version string 1.3.1), Python 3.13.
 
 ## Summary
 
-`format_as_spec()` is documented as "Format as a string that can be used in a
-spec file", and `FandangoSpec.__repr__` assembles a whole spec from it. The
-text it produces is not equivalent to the spec that was parsed. Depending on
-the construct, the printed text either fails to parse or parses into a spec
-with a different meaning. The second kind is the more harmful one, because
-nothing reports it.
+`fandango convert spec.fan` is described as "Convert (normalize) Fandango
+grammar to Fandango format". It prints `str(FandangoSpec)`, which is built
+from `format_as_spec()` ("Format as a string that can be used in a spec
+file"). The text it prints is not equivalent to the spec that was parsed.
+Depending on the construct, the printed text either fails to parse or parses
+into a spec with a different meaning. The second kind is the more harmful one,
+because nothing reports it.
+
+Of the 146 `.fan` files in the repository that I could parse, 49 are affected:
+30 are printed as text that does not parse, and 19 as text that parses with a
+different meaning. A test that checks every file is attached, see
+[Regression test](#regression-test).
 
 Eight constructs are affected:
 
@@ -46,25 +52,13 @@ where (int(<n>) > 1) == ok(int(<n>) + 2)
 minimizing int(<n>)
 ```
 
-`roundtrip.py` prints the parsed spec and parses the printed text again:
-
-```python
-import sys
-
-from fandango.language.parse.parse_spec import parse_content
-
-printed = repr(parse_content(open(sys.argv[1]).read(), filename=sys.argv[1]))
-print(printed)
-print("--- parsing the printed spec again ---")
-try:
-    parse_content(printed, filename="printed.fan")
-    print("parsed")
-except Exception as e:
-    print(type(e).__name__, e)
-```
+Convert it, then convert the result:
 
 ```
-$ python roundtrip.py demo.fan
+$ fandango convert -o printed.fan demo.fan
+$ cat printed.fan
+# Automatically generated from 'demo.fan'.
+#
 def ok(x):
     return x > 3
 
@@ -78,8 +72,8 @@ where all(str(<i>) == 'b' for <i> in <b>)
 where int(<n>) > 1 == ok(int(<n>) + 2)
 where minimizing int(<n>)
 where RepetitionBounds(<n> <= |<c>| <= <n>)
---- parsing the printed spec again ---
-FandangoSyntaxError 'printed.fan', line 8, column 12: no viable alternative at input '<d> ::= 'd'?+'
+$ fandango convert printed.fan
+FandangoSyntaxError: 'printed.fan', line 10, column 12: no viable alternative at input '<d> ::= 'd'?+'
 ```
 
 Parsing stops at the first syntax error, so this run shows only one of the
@@ -294,5 +288,75 @@ Not tested: party and message nonterminals, `include`.
 
 ## Expected
 
-Parsing the output of `repr(spec)` gives a spec with the same grammar,
-generators, constraints and settings as `spec`.
+Parsing the output of `fandango convert spec.fan` gives a spec with the same
+grammar, generators, constraints and settings as `spec.fan`.
+
+## Regression test
+
+Two files are attached, with the paths they are meant to have in the Fandango
+repository:
+
+- `tests/test_spec_printing.py`
+- `tests/resources/printing.fan`
+
+The test takes every `.fan` file of the repository and, using the C++ parser:
+
+1. parses the file,
+2. prints the parsed spec, as `fandango convert` does,
+3. parses the printed text,
+4. compares the two parsed specs: Python code, each rule with its repetition
+   bounds and settings, each generator with the nonterminals it uses, and
+   each constraint with the kind of each of its parts,
+5. prints the second spec and checks that the text is the same as in step 2.
+
+Step 4 compares parsed specs and not texts on purpose. A check on the text
+alone (step 5) passes for constructs 1, 3, 4 and 8, because the wrong text is
+printed the same way again. A file whose Python code cannot run in the test
+environment is skipped.
+
+`printing.fan` contains every construct of this report, next to related ones
+that are printed correctly. It is a valid spec: `fandango fuzz` produces
+outputs from it.
+
+Result on `main` at `1764477` for 166 files, which are the 165 of the
+repository and `printing.fan` (one of the 31), in 32 seconds:
+
+| Outcome | Files |
+|---|---|
+| passed | 97 |
+| failed: the printed spec does not parse | 31 |
+| failed: the printed spec means something else | 19 |
+| skipped | 19 |
+
+The failures by construct (a file can have more than one):
+
+| Construct | Files |
+|---|---|
+| 5: `forall` / `exists` | 12 |
+| 7: `minimizing` / `maximizing` | 17 |
+| 3: computed bounds on a sequence, syntax error | 1 (`docs/mp3.fan`) |
+| 2: repetition of a repetition | 1 (`printing.fan`) |
+| 4: generator that uses a nonterminal | 11 |
+| 1: parentheses around a sequence | 8, among them `docs/fandango.fan` |
+| 3: computed bounds | 6 |
+
+A file that is printed as text that does not parse is counted under its first
+syntax error only. Constructs 6 and 8 showed up in no file other than
+`printing.fan`, where the syntax errors come first.
+
+The 19 skipped files are 16 whose Python code imports a module that was not
+installed in my environment (`faker`, `fdp`, `cryptography`, `dateutil`,
+`openai`, `requests`), `src/fandango/converters/dtd/svg.fan`, which has a
+syntax error in line 12, and two files that include `svg.fan`.
+
+## Seen on the way, not part of this report
+
+I did not look into either of these.
+
+- A computed count on a parenthesised sequence is not enforced when fuzzing.
+  `<start> ::= <n> ("o" "p"){int(<n>)} "|" <x>{int(<n>)}` with
+  `<n> ::= "1" | "2" | "3"` and `<x> ::= "x"` gives outputs such as
+  `3opopopopopopopop|xxx`: the count of `<x>` follows `<n>`, the count of
+  `"o" "p"` does not.
+- `where A -> B` prints a deprecation warning and then fails with
+  `AttributeError: 'NoneType' object has no attribute 'formula_disjunction'`.
