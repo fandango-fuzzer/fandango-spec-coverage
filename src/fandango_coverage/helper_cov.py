@@ -41,7 +41,7 @@ class HelperCoverage:
         self._tmp = tempfile.TemporaryDirectory()
         self._dir = os.path.realpath(self._tmp.name)
         self._execs: dict[str, str] = {}  # exec'd source -> its file
-        self._tree = 0  # the tree that the code now running counts for
+        self._trees = 0
         self._original = FandangoSpec.run_code
         FandangoSpec.run_code = self._patched_run_code(self._original)  # type: ignore[method-assign]
         self._coverage = coverage.Coverage(
@@ -57,10 +57,6 @@ class HelperCoverage:
         # apart, and which trees ran a line is what is asked here: so the C tracer it is.
         self._coverage.set_option("run:core", "ctrace")
         self._coverage.start()
-        # coverage.py files every line that runs under the current context; here a
-        # context is the index of a tree. The lines that run while the spec is
-        # loaded (a "def", say) run before any tree: file them under the first.
-        self._coverage.switch_context("0")
         return self
 
     def __exit__(self, *exc_info: object) -> None:
@@ -111,9 +107,11 @@ class HelperCoverage:
         builtins.exec(source, spec_globals if globals is None else globals, locals)
 
     def next_tree(self) -> None:
-        """Count the code that runs from now on for the next tree."""
-        self._tree += 1
-        self._coverage.switch_context(str(self._tree))
+        """Count the code that runs from now on for a new tree."""
+        # coverage.py files every line that runs under the current context: here
+        # the index of the tree. What ran before, as the spec was loaded, has none.
+        self._coverage.switch_context(str(self._trees))
+        self._trees += 1
 
     def finish(self) -> dict[str, Sequence[Item]]:
         """Stop measuring; return an item for every line and for every branch of the code,
@@ -140,15 +138,21 @@ class HelperCoverage:
             first: dict[int | tuple[int, int], int] = {}
             # The report numbers a statement of several lines by its first, the data by each.
             reporter = PythonFileReporter(path, self._coverage)
-            for tree in range(self._tree):  # without a tree, nothing is covered
-                data.set_query_context(str(tree))
-                ran: list[int | tuple[int, int]] = [
+            # What runs as the spec is loaded (a "def", say) counts for every tree:
+            # loading the spec anew for each of them would run it every time.
+            loading: set[int | tuple[int, int]] = set()
+            for context in ("", *map(str, range(self._trees))):
+                data.set_query_context(context)
+                ran: set[int | tuple[int, int]] = loading | {
                     *reporter.translate_lines(data.lines(path) or ()),
                     *reporter.translate_arcs(data.arcs(path) or ()),
-                ]
-                hits.update(ran)
-                for key in ran:
-                    first.setdefault(key, tree)
+                }
+                if context == "":  # before the first tree
+                    loading = ran
+                else:
+                    hits.update(ran)
+                    for key in ran:
+                        first.setdefault(key, int(context))
 
             with open(path, encoding="utf-8") as file:
                 source = file.read().splitlines()

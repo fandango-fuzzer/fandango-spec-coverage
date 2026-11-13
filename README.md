@@ -125,7 +125,8 @@ Soft constraints (`minimizing`, `maximizing`) are ignored.
 
 **Helper code.** Every line and every branch of the spec's Python code,
 measured with coverage.py while the constraints are evaluated. Its `hits`
-count the trees that ran it; loading the spec counts for the first tree.
+count the trees that ran it; what runs as the spec is loaded (a `def`, say)
+counts for every tree.
 Code inside `exec('''...''')` strings is included; module-level code is
 reported as `<module>`.
 

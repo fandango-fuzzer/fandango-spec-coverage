@@ -9,10 +9,10 @@ def run(name, inputs):
     with HelperCoverage() as helpers:
         grammar, constraints = load_spec(spec_path(name))
         for word in inputs:
+            helpers.next_tree()
             tree = grammar.parse(word)
             for constraint in constraints:
                 constraint.fitness(tree)
-            helpers.next_tree()
         return tuple(helpers.finish().values())
 
 
@@ -54,7 +54,8 @@ def test_partial_coverage_of_a_helper():
 def test_hits_count_trees_and_first_tree_is_the_first():
     lines, branches = run("constraints", ["", "1a", "3", "2"])
     assert rows(lines) == {
-        "<module>:1: def small(x):": (1, 0),
+        # Run once, as the spec is loaded: loading it for each tree would run it for each.
+        "<module>:1: def small(x):": (4, 0),
         "small:2: if int(str(x)) < 3:": (3, 1),
         "small:3: return True": (2, 1),
         "small:4: return False": (1, 2),
@@ -100,7 +101,7 @@ def test_code_inside_exec_is_measured():
 def test_code_that_is_executed_again_is_the_same_code():
     lines, _ = run("execcall", ["1", "2", "3"])  # small() runs exec() for each
     assert rows(lines) == {
-        "<module>:1: def small(x):": (1, 0),
+        "<module>:1: def small(x):": (3, 0),
         "small:2: exec('y = 1')": (3, 0),
         "small:3: return True": (3, 0),
         "<module>:1: y = 1": (3, 0),

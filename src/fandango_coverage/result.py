@@ -64,7 +64,7 @@ class RepetitionItem(Item):
 
 class HelperLineItem(Item):
     """A line of the spec's Python code. `hits` counts the trees that ran it;
-    loading the spec counts for the first tree."""
+    what runs as the spec is loaded counts for every tree."""
 
     function: str
     line: int

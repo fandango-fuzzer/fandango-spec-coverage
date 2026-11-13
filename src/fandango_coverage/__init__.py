@@ -56,13 +56,13 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             elif (reason := grammar_recorder.record(tree, used)) is not None:
                 skip(tree_id, reason)
             else:
+                helpers.next_tree()
                 try:
                     constraint_recorder.record(tree, used)
                 except Exception as exc:
                     reason = f"{type(exc).__name__}: {exc}"
                     log.warning("constraints failed on %s: %s", tree_id, reason)
                     failed.append({"tree": tree_id, "reason": reason})
-                helpers.next_tree()
                 used += 1
 
         # The items of each kind, under the name of the kind in the result
