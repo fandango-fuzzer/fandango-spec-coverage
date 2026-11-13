@@ -12,7 +12,7 @@ def ambiguous_alternatives(rules):
 
     def of_rule(name):
         rule = rules[NonTerminal(name)]
-        return [rule.alternatives[n][0].format_as_spec() for n in rule.ambiguous()]
+        return [rule.alternatives[n].format_as_spec() for n in rule.ambiguous()]
 
     return of_rule
 
@@ -47,8 +47,8 @@ def test_ambiguity_across_rounds_of_a_repetition_and_between_groups(ambiguous):
     assert ambiguous("<twice>") == ["<a>", "<a> <a>", "<b>", "<c>?", "<b>"]
 
 
-def test_an_alternative_written_several_times_is_not_ambiguous_with_itself(ambiguous):
-    assert ambiguous("<weighted>") == []
+def test_an_alternative_written_several_times_is_ambiguous_with_its_copies(ambiguous):
+    assert ambiguous("<weighted>") == ["<a>", "<a>"]
 
 
 def test_orders_of_a_permutation_are_checked_like_other_alternatives(ambiguous):
@@ -78,8 +78,8 @@ def test_unreachable_rules_are_not_rules(ambiguous):
 
 def test_lint_gives_one_warning_per_finding():
     warnings = lint(reachable_rules(load_spec(spec_path("alternatives"))[0]))
-    assert len(warnings) == 14
-    assert warnings[0] == (
+    assert len(warnings) == 16
+    assert warnings[2] == (
         "<either>: the children of a node do not always tell whether the alternative "
         "<a>? <b> was used; give it a nonterminal of its own"
     )

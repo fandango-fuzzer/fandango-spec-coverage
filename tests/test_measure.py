@@ -127,8 +127,8 @@ def own_warnings(caplog):
 def test_ambiguous_alternatives_are_logged(tmp_path, caplog):
     spec = spec_path("alternatives")
     measure(spec, tmp_path)
-    assert len(own_warnings(caplog)) == 14
-    assert own_warnings(caplog)[0] == (
+    assert len(own_warnings(caplog)) == 16
+    assert own_warnings(caplog)[2] == (
         f"{spec}: <either>: the children of a node do not always tell whether the "
         "alternative <a>? <b> was used; give it a nonterminal of its own"
     )
@@ -139,7 +139,7 @@ def test_ambiguity_that_only_the_trees_show_is_logged(tmp_path, caplog):
     _, _, trees = parsed("alternatives", ["ra", "rk"])  # both regexes accept "k"
     write_pickles(tmp_path, trees)
     measure(spec, tmp_path)
-    assert len(own_warnings(caplog)) == 16
+    assert len(own_warnings(caplog)) == 18
     for alternative in ("r'[a-m]'", "r'[k-z]'"):
         assert (
             f"{spec}: <regexes>: the children of a node do not always tell whether the "

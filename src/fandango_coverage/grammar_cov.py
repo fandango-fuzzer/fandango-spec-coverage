@@ -29,13 +29,13 @@ class GrammarRecorder:
             }
             self._alternatives[nonterminal] = [
                 {
-                    "id": f"{name} alternative {number}: {copies[0].format_as_spec()}",
+                    "id": f"{name} alternative {number}: {alternative.format_as_spec()}",
                     "rule": name,
-                    "alternative": copies[0].format_as_spec(),
+                    "alternative": alternative.format_as_spec(),
                     "hits": 0,
                     "first_tree": None,
                 }
-                for number, copies in enumerate(rule.alternatives, start=1)
+                for number, alternative in enumerate(rule.alternatives, start=1)
             ]
             self._counts[nonterminal] = {}
             for symbol in rule.symbols:

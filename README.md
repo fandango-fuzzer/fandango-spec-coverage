@@ -62,9 +62,10 @@ example,
 
 gives two items, told apart by the order of the children.
 
-- An alternative written several times in one alternation, to make it more
-  likely, is one item: the copies give the same children, so a tree cannot
-  tell them apart, and nothing else depends on which copy was used.
+- An alternative written several times in one alternation is an item every
+  time. The copies give the same children, so only the first is ever counted,
+  and all of them are reported as ambiguous: do not repeat an alternative to
+  make it more likely.
 - A permutation (`[[<a> <b> <c>]]`) counts too. Fandango turns it into nested
   alternations, one for each symbol that can come next, and every
   alternative of those is an item.

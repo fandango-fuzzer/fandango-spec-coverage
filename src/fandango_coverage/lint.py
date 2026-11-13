@@ -32,7 +32,9 @@ def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     if rule_value.is_type(bits) or leaf_value.is_type(bits):
         return rule_value == leaf_value
     # A leaf parsed from bytes holds bytes where the grammar has a string, and the
-    # other way around: compare with the leaf's own string or bytes, not its TreeValue.
+    # other way around. Compared with the leaf's own str or bytes, a TreeValue turns
+    # itself into that type, as Fandango's parser does. Turning both into one type
+    # is not the same beyond ASCII: str to bytes is UTF-8, bytes to str is Latin-1.
     word = (
         leaf_value.to_string()
         if leaf_value.is_type(TreeValueType.STRING)
@@ -44,14 +46,13 @@ def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     return _compile(pattern).fullmatch(word) is not None
 
 
-def rule_alternatives(rule: Node) -> list[list[Node]]:
-    """The alternatives a rule gives a choice between, in spec order, each as the list of its copies.
+def rule_alternatives(rule: Node) -> list[Node]:
+    """The alternatives a rule gives a choice between, in spec order.
 
-    An alternative written several times in one alternation (to make it more
-    likely) is one alternative. A permutation counts too: Fandango turns it into
-    nested alternations, one for each symbol that can come next.
+    A permutation counts too: Fandango turns it into nested alternations, one
+    for each symbol that can come next.
     """
-    found: list[list[Node]] = []
+    found: list[Node] = []
     seen: set[int] = set()  # a permutation uses its nodes in several places
     todo = [rule]
     while todo:
@@ -60,11 +61,7 @@ def rule_alternatives(rule: Node) -> list[list[Node]]:
             continue
         seen.add(id(node))
         if isinstance(node, Alternative):
-            same: dict[str, list[Node]] = {}
-            for alternative in node.alternatives:
-                same.setdefault(alternative.format_as_spec(), []).append(alternative)
-            if len(same) > 1:
-                found.extend(same.values())
+            found.extend(node.alternatives)
         todo.extend(reversed(node.children()))
     return found
 
@@ -85,11 +82,7 @@ class Rule:
     def __init__(self, rule: Node, symbols: list[Symbol]) -> None:
         self.symbols = symbols  # distinct, in order of first appearance
         self.alternatives = rule_alternatives(rule)
-        self._number = {
-            id(copy): number
-            for number, copies in enumerate(self.alternatives)
-            for copy in copies
-        }
+        self._number = {id(node): n for n, node in enumerate(self.alternatives)}
         self._terminals = [s for s in symbols if isinstance(s, Terminal)]
         self._moves: list[list[tuple[Symbol | int | None, int]]] = [[]]
         self._end = self._build(rule, 0)
@@ -110,7 +103,7 @@ class Rule:
             end = self._state()
             for alternative in node.alternatives:
                 inside = self._state()
-                self._moves[start].append((self._number.get(id(alternative)), inside))
+                self._moves[start].append((self._number[id(alternative)], inside))
                 self._moves[self._build(alternative, inside)].append((None, end))
             return end
         if isinstance(node, Concatenation):
@@ -297,7 +290,7 @@ def lint(rules: Mapping[Symbol, Rule]) -> list[str]:
     """One warning for every ambiguous alternative; empty if there is none."""
     return [
         f"{nonterminal.format_as_spec()}: the children of a node do not always tell "
-        f"whether the alternative {rule.alternatives[number][0].format_as_spec()} "
+        f"whether the alternative {rule.alternatives[number].format_as_spec()} "
         "was used; give it a nonterminal of its own"
         for nonterminal, rule in rules.items()
         for number in rule.ambiguous()

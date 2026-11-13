@@ -144,6 +144,9 @@ def test_accepts_a_literal_whatever_the_leaf_was_parsed_from():
     assert accepts(Terminal("ab"), Terminal(b"ab"))
     assert accepts(Terminal(b"ab"), Terminal("ab"))
     assert not accepts(Terminal("ab"), Terminal(b"abc"))
+    # Fandango turns a string into bytes as UTF-8, and bytes into a string as Latin-1.
+    assert accepts(Terminal("\u00e9"), Terminal(b"\xc3\xa9"))
+    assert accepts(Terminal(b"\xe9"), Terminal("\u00e9"))
 
 
 def test_accepts_a_bit_only_as_that_bit():
@@ -275,10 +278,11 @@ def test_alternative_hits_and_first_tree():
     assert (item["hits"], item["first_tree"]) == (2, 1)
 
 
-def test_an_alternative_written_several_times_is_one_item():
+def test_of_an_alternative_written_several_times_only_the_first_is_counted():
     assert [i for i in alternatives([]) if i.startswith("<weighted>")] == [
         "<weighted> alternative 1: <a>",
-        "<weighted> alternative 2: <b>",
+        "<weighted> alternative 2: <a>",
+        "<weighted> alternative 3: <b>",
     ]
     assert used(["4a"]) == ["<weighted> alternative 1: <a>"]
 
