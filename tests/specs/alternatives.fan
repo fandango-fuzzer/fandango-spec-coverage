@@ -1,0 +1,14 @@
+<start> ::= <order> <together> <subset> <grouped> <shorter> <plain> <shuffled> <weighted> <repeated>
+<order> ::= <a> <b> | <b> <a>
+<together> ::= <a> | <b> | <a> <b>
+<subset> ::= <a> | <a> <b> | <a> <c>
+<grouped> ::= <c> (<a> <b> | <b> <a>)*
+<shorter> ::= <a> | <a> <b>
+<plain> ::= <a> | <b> | "x" <c>?
+<shuffled> ::= [[<a> <b> <c>]]
+<weighted> ::= <a> | <a> | <b>
+<repeated> ::= <a> <b> | <a> <b> | <b> <a>
+<unused> ::= <a> <b> | <b> <a>
+<a> ::= "a"
+<b> ::= "b"
+<c> ::= "c"

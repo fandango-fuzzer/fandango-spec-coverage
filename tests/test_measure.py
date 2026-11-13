@@ -109,3 +109,24 @@ def test_bad_inputs(tmp_path):
 def test_type_hints_are_checked_at_run_time_in_the_tests(tmp_path):
     with pytest.raises(BeartypeCallHintViolation):
         measure(123, tmp_path)
+
+
+def own_warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "fandango_coverage"]
+
+
+def test_untracked_alternatives_are_logged(tmp_path, caplog):
+    spec = spec_path("alternatives")
+    measure(spec, tmp_path)
+    assert own_warnings(caplog)[:2] == [
+        f"{spec}: <order>: symbol counts cannot tell whether the alternative <a> <b> "
+        "is used; give it a nonterminal of its own to track it",
+        f"{spec}: <order>: symbol counts cannot tell whether the alternative <b> <a> "
+        "is used; give it a nonterminal of its own to track it",
+    ]
+    assert len(own_warnings(caplog)) == 8
+
+
+def test_spec_without_untracked_alternatives_logs_nothing(tmp_path, caplog):
+    measure(spec_path("list"), tmp_path)
+    assert own_warnings(caplog) == []

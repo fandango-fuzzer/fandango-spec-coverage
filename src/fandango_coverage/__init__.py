@@ -39,6 +39,14 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             constraint_recorder = ConstraintRecorder(constraints)
         except NotImplementedError as exc:
             raise SpecError(f"{spec_path}: {exc}") from exc
+        for rule, alternative in grammar_recorder.untracked_alternatives():
+            log.warning(
+                "%s: %s: symbol counts cannot tell whether the alternative %s is used; "
+                "give it a nonterminal of its own to track it",
+                spec_path,
+                rule,
+                alternative,
+            )
         helpers.sample(-1)
 
         for tree_id, tree, error in iter_trees(tree_dir):

@@ -84,11 +84,44 @@ function, measured with coverage.py while the constraints are evaluated.
 Code inside `exec('''...''')` strings is included; module-level code is
 reported as `<module>`.
 
+## Untracked alternatives
+
+Symbol counts show that an alternative was used only if it gives some symbol
+a count that the rule does not permit without it. For every other
+alternative, all items of the rule can be covered without the alternative
+ever being used. The tool warns about each of these when it loads the spec:
+
+```
+fandango_coverage:WARNING: spec.fan: <pair>: symbol counts cannot tell whether the alternative <a> <b> is used; give it a nonterminal of its own to track it
+```
+
+To track such an alternative, move it into a rule of its own. Its use then
+shows up as a count of the new nonterminal:
+
+```
+<pair> ::= <a> <b> | <b> <a>     # before: no items at all
+
+<pair> ::= <ab> | <ba>           # after: <ab> and <ba>, absent / once each
+<ab> ::= <a> <b>
+<ba> ::= <b> <a>
+```
+
+The rewrite adds a node to the trees. Trees generated from the old spec no
+longer fit the new one, and a constraint that selects direct children
+(`<pair>.<a>`) has to follow.
+
+- An alternative written several times in one alternation, to make it more
+  likely, counts as one.
+- The orders of a permutation (`[[<a> <b>]]`) are not reported.
+- Rules that cannot be reached from `<start>` are not checked.
+- Two terminals of one rule that accept the same value are not detected.
+
 ## Limitations
 
 - Symbol-count coverage cannot tell apart alternatives built from the same
   symbols in a different order or grouping (`<a> <b> | <b> <a>`), and does
-  not see which symbols occur together.
+  not see which symbols occur together. The tool warns about the
+  alternatives this affects; see "Untracked alternatives".
 - Each symbol of an alternation gets its own `absent` item, which is
   covered as soon as another alternative is used. Percentages are therefore
   somewhat higher than a per-alternative metric would give.

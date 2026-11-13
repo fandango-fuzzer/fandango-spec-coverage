@@ -165,3 +165,42 @@ def test_check_rejects_child_the_rule_does_not_mention():
         GrammarRecorder(grammar).check(tree)
         == "<start> has a child <d> that its rule does not mention"
     )
+
+
+def untracked(rule):
+    grammar, _ = load_spec(spec_path("alternatives"))
+    found = GrammarRecorder(grammar).untracked_alternatives()
+    return [alternative for name, alternative in found if name == rule]
+
+
+def test_alternatives_with_the_same_symbols_are_untracked():
+    assert untracked("<order>") == ["<a> <b>", "<b> <a>"]
+
+
+def test_alternative_whose_counts_other_alternatives_also_give_is_untracked():
+    # <a> <b> ticks "<a>: once" and "<b>: once", as <a> and <b> do between them.
+    assert untracked("<together>") == ["<a> <b>"]
+    # <a> alone is "<b>: absent" and "<c>: absent"; the other two give one each.
+    assert untracked("<subset>") == ["<a>"]
+
+
+def test_untracked_alternatives_are_found_inside_groups_and_repetitions():
+    assert untracked("<grouped>") == ["<a> <b>", "<b> <a>"]
+
+
+def test_alternative_with_a_count_of_its_own_is_tracked():
+    assert untracked("<shorter>") == []  # <b>: absent / once
+    assert untracked("<plain>") == []
+
+
+def test_an_alternative_written_several_times_counts_as_one():
+    assert untracked("<weighted>") == []  # <a> twice only makes it more likely
+    assert untracked("<repeated>") == ["<a> <b>", "<b> <a>"]
+
+
+def test_orders_of_a_permutation_are_not_reported():
+    assert untracked("<shuffled>") == []
+
+
+def test_untracked_alternatives_of_unreachable_rules_are_not_reported():
+    assert untracked("<unused>") == []

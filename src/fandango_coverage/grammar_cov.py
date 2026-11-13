@@ -1,6 +1,6 @@
 """Nonterminal coverage and symbol-count coverage of a grammar."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 
 from fandango.language.grammar.grammar import Grammar
 from fandango.language.grammar.nodes.alternative import Alternative
@@ -20,18 +20,27 @@ from fandango_coverage.result import NonterminalItem, SymbolCountItem
 BUCKETS = ("absent", "once", "many")
 
 
-def possible_buckets(node: Node, symbol: Symbol) -> frozenset[int]:
-    """How many `symbol` children `node` can produce: a subset of {0, 1, 2}, 2 = two or more."""
+def possible_buckets(
+    node: Node, symbol: Symbol, without: Sequence[Node] = ()
+) -> frozenset[int]:
+    """How many `symbol` children `node` can produce: a subset of {0, 1, 2}, 2 = two or more.
+
+    `without` are alternatives to leave out, to see what the rule permits without them.
+    """
     if isinstance(node, (TerminalNode, NonTerminalNode)):
         return frozenset({1 if node.symbol == symbol else 0})
     if isinstance(node, Alternative):
         return frozenset[int]().union(
-            *(possible_buckets(a, symbol) for a in node.alternatives)
+            *(
+                possible_buckets(a, symbol, without)
+                for a in node.alternatives
+                if not any(a is w for w in without)
+            )
         )
     if isinstance(node, Concatenation):
-        return _capped_sum(possible_buckets(n, symbol) for n in node.nodes)
+        return _capped_sum(possible_buckets(n, symbol, without) for n in node.nodes)
     if isinstance(node, Repetition):  # also Star, Plus, Option
-        inner = possible_buckets(node.node, symbol)
+        inner = possible_buckets(node.node, symbol, without)
         low, high = (
             (0, None) if node.bounds_constraint is not None else (node.min, node.max)
         )
@@ -87,6 +96,20 @@ def _rule_symbols(node: Node) -> list[Symbol]:
     )
 
 
+def _written_alternatives(node: Node) -> Iterator[list[Node]]:
+    """The alternatives of every alternation in a rule, but not the orders of a permutation.
+
+    An alternative written several times in one alternation comes as one list.
+    """
+    if isinstance(node, Alternative) and not node.is_permutation:
+        same: dict[str, list[Node]] = {}
+        for alternative in node.alternatives:
+            same.setdefault(alternative.format_as_spec(), []).append(alternative)
+        yield from same.values()
+    for child in node.children():
+        yield from _written_alternatives(child)
+
+
 def _bump(item: NonterminalItem | SymbolCountItem, tree_index: int) -> None:
     item["hits"] += 1
     if item["first_tree"] is None:
@@ -137,6 +160,27 @@ class GrammarRecorder:
                         "hits": 0,
                         "first_tree": None,
                     }
+
+    def untracked_alternatives(self) -> list[tuple[str, str]]:
+        """(rule, alternative) for the alternatives that symbol counts cannot show to be used.
+
+        Such an alternative permits no bucket that the rule does not also permit
+        without it, so every symbol-count item can be covered without using it.
+        """
+        found = []
+        for nonterminal, rule in self._rules.items():
+            if nonterminal not in self._symbols:
+                continue
+            symbols = self._symbols[nonterminal]
+            buckets = [possible_buckets(rule, symbol) for symbol in symbols]
+            for copies in _written_alternatives(rule):
+                if buckets == [
+                    possible_buckets(rule, symbol, copies) for symbol in symbols
+                ]:
+                    found.append(
+                        (nonterminal.format_as_spec(), copies[0].format_as_spec())
+                    )
+        return found
 
     def check(self, tree: DerivationTree) -> str | None:
         """Why the tree does not fit the grammar, or None if it does."""
