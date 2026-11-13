@@ -46,6 +46,8 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             constraint_recorder = ConstraintRecorder(constraints)
         except NotImplementedError as exc:
             raise SpecError(f"{spec_path}: {exc}") from exc
+        for warning in lint(rules):
+            log.warning("%s: %s", spec_path, warning)
         grammar_recorder = GrammarRecorder(rules)
         for tree_id, tree in iter_trees(tree_dir):
             total += 1
@@ -65,10 +67,6 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
 
         # The items of each kind, under the name of the kind in the result
         items = {**grammar_recorder.items(), **helpers.finish()}
-
-    # After the trees: whether two regexes accept the same leaf only they show.
-    for warning in lint(rules):
-        log.warning("%s: %s", spec_path, warning)
 
     constraint_items = constraint_recorder.items()
     result = {

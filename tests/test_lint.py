@@ -1,10 +1,9 @@
 import pytest
 from fandango.language.symbols.non_terminal import NonTerminal
 
-from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import load_spec
-from helpers import parsed, spec_path
+from helpers import spec_path
 
 
 def ambiguous_alternatives(rules):
@@ -61,18 +60,8 @@ def test_orders_of_a_permutation_are_checked_like_other_alternatives(ambiguous):
     assert ambiguous("<mixed>") == ["(<a> <b> | <b> <a>)", "<a> <b>", "<a> <b>"]
 
 
-def test_two_regexes_are_ambiguous_once_a_tree_shows_that_they_overlap(ambiguous):
-    assert ambiguous("<regexes>") == []  # not decided from the spec alone
-    for words, expected in (
-        (["ra", "rz"], []),
-        (["ra", "rk"], ["r'[a-m]'", "r'[k-z]'"]),
-    ):
-        grammar, _, trees = parsed("alternatives", words)  # both accept "k"
-        rules = reachable_rules(grammar)
-        recorder = GrammarRecorder(rules)
-        for tree in trees:
-            assert recorder.record(tree, 0) is None
-        assert ambiguous_alternatives(rules)("<regexes>") == expected
+def test_two_regexes_are_not_checked_against_each_other(ambiguous):
+    assert ambiguous("<regexes>") == []  # though both accept "k"
 
 
 def test_unreachable_rules_are_not_rules(ambiguous):

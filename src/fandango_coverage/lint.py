@@ -108,7 +108,7 @@ class Rule:
         self._terminals = [s for s in symbols if isinstance(s, Terminal)]
         self._moves: list[list[tuple[Symbol | Mark | None, int]]] = [[]]
         self._end = self._build(rule, 0)
-        # The symbols that one child was found to count as. A literal is such a child.
+        # The symbols that one child can count as, as far as known: a literal is such a child.
         self._kinds = {self._kind(t) for t in self._terminals if not t.is_regex}
 
     def _state(self) -> int:
@@ -194,7 +194,6 @@ class Rule:
         the children fit in several ways, the preferred one counts.
         """
         kinds = [self._kind(child) for child in children]
-        self._kinds.update(kinds)
         reading, at_end = self._free([(0, frozenset())])
         for kind in kinds:
             reading, at_end = self._free(
@@ -205,9 +204,8 @@ class Rule:
     def ambiguous(self) -> list[Mark]:
         """The marks that some children fit the rule both with and without.
 
-        Two terminals can read the same child if they have been found to: a
-        literal that a regex accepts, or a leaf of a tree that was read. Whether
-        two regexes overlap is not decided from the grammar.
+        Two terminals can read the same child if one is a literal that the
+        other, a regex, accepts. Whether two regexes overlap is not decided.
         """
         # symbol of a child -> the symbols it can also count as; None: no child left
         alike: dict[Symbol | None, list[Symbol | None]] = {None: [None]}

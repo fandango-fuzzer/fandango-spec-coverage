@@ -21,16 +21,35 @@ uv sync
 
 ## Usage
 
+Check the spec first:
+
+```
+uv run fandango-coverage --lint spec.fan
+```
+
+A tree records the children of every node, not which alternative or how many
+rounds of a repetition produced them. The linter lists the places where the
+children do not tell, so that coverage there would be a guess:
+
+```
+spec.fan: <x>: the children of a node do not always tell whether the alternative <a>? <b> was used; give it a nonterminal of its own
+```
+
+Here `<x> ::= <a>? <b> | <b>`, and a lone `<b>` fits both alternatives. Moving
+`<a>? <b>` into a rule of its own settles it. The exit status is 1 if anything
+is reported. No trees are needed.
+
+Then generate trees and measure:
+
 ```
 uv run fandango fuzz -f spec.fan -n 100 --format=pickle -d trees/
 uv run fandango-coverage spec.fan trees/ --json result.json
 ```
 
-Only files named `*.pickle` are read, recursively, in file-name order. Trees
-that cannot be read or do not fit the grammar are skipped and listed. The
-exit status is 0 if at least one tree was used.
-
-To check a spec before generating trees, see "The linter".
+This runs the linter too, and logs what it reports. Only files named
+`*.pickle` are read, recursively, in file-name order. Trees that cannot be
+read or do not fit the grammar are skipped and listed. The exit status is 0
+if at least one tree was used.
 
 As a library:
 
@@ -55,9 +74,10 @@ the trees that were used, of the first one that covered it (`first_tree`, or
 in a tree.
 
 **Alternatives.** Every alternative of every alternation in a reachable
-rule, and every order of a permutation (`[[<a> <b>]]`); covered when it
-produced the children of some node. Do not repeat an alternative to make it
-more likely: only its first copy is ever counted.
+rule, and every order of a permutation (`[[<a> <b>]]`). An alternative is
+counted once for every node whose children it produced, however often a
+repetition used it there. Where the children fit several alternatives, only
+the first of them is counted.
 
 **Repetitions.** For every repetition in a rule (`*`, `+`, `?`, `{..}`), how
 many rounds it took in a node: `none` (0), `once` (1) or `many` (2 or more).
@@ -107,52 +127,14 @@ count the trees that ran it; loading the spec counts for the first tree.
 Code inside `exec('''...''')` strings is included; module-level code is
 reported as `<module>`.
 
-## The linter
-
-A tree records the children of every node, not the alternatives and the
-rounds of repetitions that produced them, so the tool reads those off the
-children. Where the children do not tell, what it counts is a guess: the
-first alternative that fits, and no more rounds than a repetition has to
-take. The linter finds the places where that can happen:
-
-```
-uv run fandango-coverage --lint spec.fan
-```
-
-```
-spec.fan: <x>: the children of a node do not always tell whether the alternative <a>? <b> was used; give it a nonterminal of its own
-```
-
-It needs no trees, and its exit status is 1 if it has something to report.
-It reports
-
-- alternatives that can produce the same children: `<a>? <b> | <b>`,
-  `<a>* | <b>*`, an alternative written twice, or a literal that a regex of
-  the same rule accepts (`r"[dD]" | "d"`);
-- repetitions that can share children: `<a>* <a>*`, or two repetitions with
-  computed bounds next to each other, as the bounds are not evaluated.
-
-The same warnings are logged when coverage is measured. Only then can two
-regexes of a rule be reported (`r"[a-m]" | r"[k-z]"`): that they accept the
-same value shows when a tree has such a leaf, not in the spec.
-
-To get rid of a warning, move what it names into a rule of its own:
-
-```
-<x> ::= <a>? <b> | <b>     # before
-
-<x> ::= <ab> | <b>         # after
-<ab> ::= <a>? <b>
-```
-
-This adds a node to the trees: trees generated from the old spec no longer
-fit the new one, and a constraint that selects direct children (`<x>.<a>`)
-has to follow.
-
 ## Limitations
 
 - Where the children of a node fit its rule in more than one way,
-  alternative and repetition coverage are a guess; see "The linter".
+  alternative and repetition coverage are a guess: the first alternative that
+  fits, and no more rounds than a repetition has to take. The linter reports
+  these places.
+- The linter does not find two regexes of one rule that accept the same
+  value (`r"[a-m]" | r"[k-z]"`): whether two regexes overlap is not decided.
 - Helper functions used only by generators appear uncovered.
 - State that the spec's own code keeps between trees (caches, for example)
   lives for the whole run; a cache that is never cleared grows with the
