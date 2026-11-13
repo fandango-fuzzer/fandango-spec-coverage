@@ -42,8 +42,9 @@ print(render_text(result), end="")
 The layout of the result is described by the `TypedDict`s in
 `src/fandango_coverage/result.py`.
 
-To compare two runs, diff their JSON files. The `growth` list in the result
-gives cumulative coverage after each tree.
+To compare two runs, diff their JSON files. Every item has the position, among
+the trees that were used, of the first one that covered it (`first_tree`, or
+`first_true` and `first_false` for a constraint).
 
 ## What is measured
 

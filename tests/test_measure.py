@@ -34,25 +34,6 @@ def test_summary_and_trees(trees_dir):
     ] == [4, 7, 17, 10]
 
 
-def test_growth_curve(trees_dir):
-    growth = measure(spec_path("constraints"), trees_dir)["growth"]
-    keys = (
-        "tree",
-        "nonterminals",
-        "alternatives",
-        "symbol_counts",
-        "constraints_exercised",
-        "constraints_fully_covered",
-        "helper_lines",
-        "helper_branches",
-    )
-    assert [tuple(entry[key] for key in keys) for entry in growth] == [
-        ("t000.pickle#0", 1, 0, 1, 6, 4, 1, 0),
-        ("t001.pickle#0", 4, 4, 11, 10, 7, 3, 1),
-        ("t002.pickle#0", 4, 5, 14, 10, 8, 4, 2),
-    ]
-
-
 def test_result_is_json_and_deterministic(trees_dir):
     first = json.dumps(measure(spec_path("constraints"), trees_dir), sort_keys=True)
     second = json.dumps(measure(spec_path("constraints"), trees_dir), sort_keys=True)
@@ -75,10 +56,8 @@ def test_skipped_tree_contributes_nothing(trees_dir):
             }
         ],
     }
-    assert (result["summary"], result["growth"]) == (
-        baseline["summary"],
-        baseline["growth"],
-    )
+    for key in ("summary", "nonterminals", "constraints", "helper_lines"):
+        assert result[key] == baseline[key]
 
 
 def test_failing_constraint_evaluation_is_reported(trees_dir, monkeypatch):
@@ -91,7 +70,6 @@ def test_failing_constraint_evaluation_is_reported(trees_dir, monkeypatch):
     assert result["trees"]["failed"] == [
         {"tree": f"t00{i}.pickle#0", "reason": "RuntimeError: boom"} for i in range(3)
     ]
-    assert len(result["growth"]) == 3
     assert result["summary"]["nonterminals"] == {
         "covered": 4,
         "total": 4,
@@ -101,7 +79,6 @@ def test_failing_constraint_evaluation_is_reported(trees_dir, monkeypatch):
 def test_empty_directory(tmp_path):
     result = measure(spec_path("constraints"), tmp_path)
     assert result["trees"] == {"total": 0, "used": 0, "skipped": [], "failed": []}
-    assert result["growth"] == []
     assert result["summary"]["symbol_counts"] == {"covered": 0, "total": 17}
     # Loading the spec runs its "def", but without a tree nothing counts as covered.
     assert result["summary"]["helper_lines"] == {"covered": 0, "total": 4}

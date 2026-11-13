@@ -109,17 +109,8 @@ def test_end_to_end_with_fandango_fuzz(tmp_path):
         result["trees"]["skipped"],
         result["trees"]["failed"],
     ) == (5, [], [])
-    assert (
-        result["growth"][-1]["symbol_counts"]
-        == result["summary"]["symbol_counts"]["covered"]
-    )
-    assert (
-        result["growth"][-1]["helper_lines"]
-        == result["summary"]["helper_lines"]["covered"]
-    )
-    assert (
-        result["growth"][-1]["helper_branches"]
-        == result["summary"]["helper_branches"]["covered"]
+    assert result["summary"]["symbol_counts"]["covered"] == sum(
+        1 for item in result["symbol_counts"] if item["hits"]
     )
 
 

@@ -1,6 +1,6 @@
 """The layout of a measure() result. These are plain dicts; the classes only describe them.
 
-`first_*` values are indices into `growth` (position among the used trees), or None.
+`first_*` values are positions among the used trees, in the order they were read, or None.
 """
 
 from typing import TypedDict
@@ -93,19 +93,6 @@ class ConstraintItem(TypedDict):
     first_false: int | None
 
 
-class GrowthEntry(TypedDict):
-    """Cumulative coverage after one tree."""
-
-    tree: str
-    nonterminals: int
-    alternatives: int
-    symbol_counts: int
-    constraints_exercised: int
-    constraints_fully_covered: int
-    helper_lines: int
-    helper_branches: int
-
-
 class Result(TypedDict):
     spec: str
     trees: Trees
@@ -116,4 +103,3 @@ class Result(TypedDict):
     constraints: list[ConstraintItem]
     helper_lines: list[HelperLineItem]
     helper_branches: list[HelperBranchItem]
-    growth: list[GrowthEntry]
