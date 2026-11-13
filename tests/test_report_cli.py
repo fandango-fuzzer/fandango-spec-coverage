@@ -67,6 +67,27 @@ def test_cli_prints_report_and_writes_json(trees_dir, tmp_path, capsys):
     assert json.loads(out.read_text()) == measure(spec_path("constraints"), trees_dir)
 
 
+def test_cli_lint_reports_what_the_children_do_not_tell(capsys):
+    spec = spec_path("rounds")
+    assert main(["--lint", str(spec)]) == 1
+    warning = (
+        f"{spec}: <twins>: the children of a node do not always tell how many "
+        "rounds the repetition <a>* took; give it a nonterminal of its own\n"
+    )
+    assert capsys.readouterr().out == warning * 2  # one for each <a>*
+
+
+def test_cli_lint_of_a_clean_spec(capsys):
+    assert main(["--lint", str(spec_path("list"))]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_cli_takes_trees_or_lint(tmp_path):
+    for arguments in ([str(spec_path("list"))], ["--lint", "spec.fan", str(tmp_path)]):
+        with pytest.raises(SystemExit):
+            main(arguments)
+
+
 def test_cli_no_usable_trees(tmp_path, capsys):
     assert main([str(spec_path("constraints")), str(tmp_path)]) == 1
     assert "0 trees (0 skipped, 0 failed)" in capsys.readouterr().out

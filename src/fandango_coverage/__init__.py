@@ -12,9 +12,18 @@ from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
 from fandango_coverage.result import Result, TreeNote
 
-__all__ = ["Result", "SpecError", "measure", "render_text"]
+__all__ = ["Result", "SpecError", "lint_spec", "measure", "render_text"]
 
 log = logging.getLogger("fandango_coverage")
+
+
+def lint_spec(spec_path: str | Path) -> list[str]:
+    """What the linter has to say about a spec; it needs no trees."""
+    grammar, _ = load_spec(spec_path)
+    try:
+        return lint(reachable_rules(grammar))
+    except NotImplementedError as exc:
+        raise SpecError(f"{spec_path}: {exc}") from exc
 
 
 def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:

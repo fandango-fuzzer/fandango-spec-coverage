@@ -30,13 +30,16 @@ Only files named `*.pickle` are read, recursively, in file-name order. Trees
 that cannot be read or do not fit the grammar are skipped and listed. The
 exit status is 0 if at least one tree was used.
 
+To check a spec before generating trees, see "The linter".
+
 As a library:
 
 ```python
-from fandango_coverage import measure, render_text
+from fandango_coverage import lint_spec, measure, render_text
 
 result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
 print(render_text(result), end="")
+print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
 ```
 
 The layout of the result is described by the `TypedDict`s in
@@ -52,28 +55,9 @@ the trees that were used, of the first one that covered it (`first_tree`, or
 in a tree.
 
 **Alternatives.** Every alternative of every alternation in a reachable
-rule; covered when it helped to produce the children of some node. A tree
-does not record which alternative was chosen, so the tool reads it off the
-children of each node, by matching their sequence against the rule. For
-example,
-
-```
-<pair> ::= <a> <b> | <b> <a>
-```
-
-gives two items, told apart by the order of the children.
-
-- An alternative written several times in one alternation is an item every
-  time. The copies give the same children, so only the first is ever counted,
-  and all of them are reported as ambiguous: do not repeat an alternative to
-  make it more likely.
-- A permutation (`[[<a> <b> <c>]]`) counts too. Fandango turns it into nested
-  alternations, one for each symbol that can come next, and every
-  alternative of those is an item.
-- A node counts once for an alternative, however often a repetition made it
-  use that alternative.
-- A tree with a node whose children do not match its rule does not fit the
-  grammar and is skipped.
+rule, and every order of a permutation (`[[<a> <b>]]`); covered when it
+produced the children of some node. Do not repeat an alternative to make it
+more likely: only its first copy is ever counted.
 
 **Repetitions.** For every repetition in a rule (`*`, `+`, `?`, `{..}`), how
 many rounds it took in a node: `none` (0), `once` (1) or `many` (2 or more).
@@ -91,8 +75,6 @@ repetition in it.
   with computed bounds (`<x>{int(<n>)}`) may take any number of rounds.
 - A repetition that is not reached takes no part: in `[]` the option took no
   rounds, and nothing is counted for the repetition in it.
-- A repetition inside another one runs once per round of the outer one. A
-  node counts once for each number of rounds that occurred.
 - The text of a repetition is as Fandango prints it, which drops the
   parentheses of a group: the option above reads `<value> ',' <value>*?`.
 
@@ -125,43 +107,36 @@ count the trees that ran it; loading the spec counts for the first tree.
 Code inside `exec('''...''')` strings is included; module-level code is
 reported as `<module>`.
 
-## Ambiguous alternatives
+## The linter
 
-Sometimes the children of a node do not tell which alternative produced
-them. With
-
-```
-<x> ::= <a>? <b> | <b>
-```
-
-a lone `<b>` fits both alternatives. The tool then counts the first one that
-fits, which may not be the one that was used. After the trees, it warns
-about every alternative this can happen to:
+A tree records the children of every node, not the alternatives and the
+rounds of repetitions that produced them, so the tool reads those off the
+children. Where the children do not tell, what it counts is a guess: the
+first alternative that fits, and no more rounds than a repetition has to
+take. The linter finds the places where that can happen:
 
 ```
-fandango_coverage:WARNING: spec.fan: <x>: the children of a node do not always tell whether the alternative <a>? <b> was used; give it a nonterminal of its own
+uv run fandango-coverage --lint spec.fan
 ```
 
-An alternative is reported if some sequence of children fits its rule both
-with and without it. That includes alternatives that can both produce no
-children at all (`<a>* | <b>*`), and a literal that a regex of the same rule
-accepts (`r"[dD]" | "d"`). Rules that cannot be reached from `<start>` are
-not checked.
+```
+spec.fan: <x>: the children of a node do not always tell whether the alternative <a>? <b> was used; give it a nonterminal of its own
+```
 
-The rounds of a repetition are read off the children in the same way, and
-reported in the same way: in `<a>* <a>*`, either repetition may have produced
-an `<a>`. The tool gives a repetition no more rounds than it has to, so here
-all go to the second one, and warns that the children "do not always tell how
-many rounds the repetition `<a>*` took". A repetition in an ambiguous
-alternative is ambiguous with it.
+It needs no trees, and its exit status is 1 if it has something to report.
+It reports
 
-Whether two regexes accept the same value (`r"[a-m]" | r"[k-z]"`) is not
-decided from the spec. The spec is therefore checked after the trees have
-been read: when a tree has a leaf that two terminals of its rule accept, the
-alternatives this makes ambiguous are reported too. So the tool never
-takes the first of several fits without a warning about that alternative.
+- alternatives that can produce the same children: `<a>? <b> | <b>`,
+  `<a>* | <b>*`, an alternative written twice, or a literal that a regex of
+  the same rule accepts (`r"[dD]" | "d"`);
+- repetitions that can share children: `<a>* <a>*`, or two repetitions with
+  computed bounds next to each other, as the bounds are not evaluated.
 
-To make such an alternative unambiguous, move it into a rule of its own:
+The same warnings are logged when coverage is measured. Only then can two
+regexes of a rule be reported (`r"[a-m]" | r"[k-z]"`): that they accept the
+same value shows when a tree has such a leaf, not in the spec.
+
+To get rid of a warning, move what it names into a rule of its own:
 
 ```
 <x> ::= <a>? <b> | <b>     # before
@@ -170,27 +145,14 @@ To make such an alternative unambiguous, move it into a rule of its own:
 <ab> ::= <a>? <b>
 ```
 
-The rewrite adds a node to the trees. Trees generated from the old spec no
-longer fit the new one, and a constraint that selects direct children
-(`<x>.<a>`) has to follow.
-
-The check needs only a grammar and can be used on its own:
-
-```python
-from fandango_coverage.lint import lint, reachable_rules
-from fandango_coverage.load import load_spec
-
-grammar, _ = load_spec("spec.fan")
-print("\n".join(lint(reachable_rules(grammar))))
-```
+This adds a node to the trees: trees generated from the old spec no longer
+fit the new one, and a constraint that selects direct children (`<x>.<a>`)
+has to follow.
 
 ## Limitations
 
 - Where the children of a node fit its rule in more than one way,
-  alternative and repetition coverage are a guess; see "Ambiguous
-  alternatives".
-- Two repetitions with computed bounds next to each other
-  (`<x>{f(<n>)} <x>{g(<n>)}`) are ambiguous: the bounds are not evaluated.
+  alternative and repetition coverage are a guess; see "The linter".
 - Helper functions used only by generators appear uncovered.
 - State that the spec's own code keeps between trees (caches, for example)
   lives for the whole run; a cache that is never cleared grows with the
