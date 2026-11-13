@@ -430,6 +430,13 @@ them. Three ways to recover that were rejected:
 - **Fandango's `Disambiguator`.** Enumerates every possible child sequence
   of a rule, which explodes for large repetitions.
 
+Update, 2026-11-13: alternative coverage was added after all, as a fourth
+metric beside symbol counts. Each rule becomes a regular expression over the
+symbols of a node's children, with a group around every alternative, so
+Python's `re` does the matching and no matcher had to be written. Where the
+children fit in two ways it takes the first, and `lint.py` warns about the
+alternatives this can happen to. See the README.
+
 The exact solution belongs in Fandango. Nodes already carry
 `origin_repetitions` (which repetition and iteration produced them);
 recording the chosen alternative the same way would make per-alternative

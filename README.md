@@ -48,6 +48,26 @@ gives cumulative coverage after each tree.
 **Nonterminals.** Those reachable from `<start>`; covered when one occurs
 in a tree.
 
+**Alternatives.** Every alternative of every alternation in a reachable
+rule; covered when it helped to produce the children of some node. A tree
+does not record which alternative was chosen, so the tool reads it off the
+children of each node, by matching their sequence against the rule. For
+example,
+
+```
+<pair> ::= <a> <b> | <b> <a>
+```
+
+gives two items, told apart by the order of the children.
+
+- An alternative written several times in one alternation, to make it more
+  likely, is one item.
+- The orders of a permutation (`[[<a> <b>]]`) are not items.
+- A node counts once for an alternative, however often a repetition made it
+  use that alternative.
+- A tree with a node whose children do not match its rule does not fit the
+  grammar and is skipped.
+
 **Symbol counts.** For every rule and every symbol on its right-hand side,
 how many children of that symbol a node can have: `absent` (0), `once` (1)
 or `many` (2 or more). Each bucket the rule permits is an item, unless only
@@ -58,8 +78,8 @@ one is possible. For example,
 ```
 
 gives no items for the brackets, and `absent` / `once` / `many` for both
-`<value>` and `","`. This stands in for alternative, option and repetition
-coverage: an alternation `a | b` shows up as `absent` / `once` for each of
+`<value>` and `","`. This stands in for option and repetition coverage. An
+alternation `a | b` shows up here as well, as `absent` / `once` for each of
 `a` and `b`.
 
 **Constraints.** Every node of every `where` constraint (conjunction,
@@ -84,49 +104,60 @@ function, measured with coverage.py while the constraints are evaluated.
 Code inside `exec('''...''')` strings is included; module-level code is
 reported as `<module>`.
 
-## Untracked alternatives
+## Ambiguous alternatives
 
-Symbol counts show that an alternative was used only if it gives some symbol
-a count that the rule does not permit without it. For every other
-alternative, all items of the rule can be covered without the alternative
-ever being used. The tool warns about each of these when it loads the spec:
+Sometimes the children of a node do not tell which alternative produced
+them. With
 
 ```
-fandango_coverage:WARNING: spec.fan: <pair>: symbol counts cannot tell whether the alternative <a> <b> is used; give it a nonterminal of its own to track it
+<x> ::= <a>? <b> | <b>
 ```
 
-To track such an alternative, move it into a rule of its own. Its use then
-shows up as a count of the new nonterminal:
+a lone `<b>` fits both alternatives. The tool then counts the first one that
+fits, which may not be the one that was used. When it loads a spec, it warns
+about every alternative this can happen to:
 
 ```
-<pair> ::= <a> <b> | <b> <a>     # before: no items at all
+fandango_coverage:WARNING: spec.fan: <x>: the children of a node do not always tell whether the alternative <a>? <b> was used; give it a nonterminal of its own
+```
 
-<pair> ::= <ab> | <ba>           # after: <ab> and <ba>, absent / once each
-<ab> ::= <a> <b>
-<ba> ::= <b> <a>
+An alternative is reported if some sequence of children fits its rule both
+with and without it. That includes alternatives that can both produce no
+children at all (`<a>* | <b>*`), and a literal that a regex of the same rule
+accepts (`r"[dD]" | "d"`). Two regexes that accept the same value are not
+noticed, and rules that cannot be reached from `<start>` are not checked.
+
+To make such an alternative unambiguous, move it into a rule of its own:
+
+```
+<x> ::= <a>? <b> | <b>     # before
+
+<x> ::= <ab> | <b>         # after
+<ab> ::= <a>? <b>
 ```
 
 The rewrite adds a node to the trees. Trees generated from the old spec no
 longer fit the new one, and a constraint that selects direct children
-(`<pair>.<a>`) has to follow.
+(`<x>.<a>`) has to follow.
 
-- An alternative written several times in one alternation, to make it more
-  likely, counts as one.
-- The orders of a permutation (`[[<a> <b>]]`) are not reported.
-- Rules that cannot be reached from `<start>` are not checked.
-- Two terminals of one rule that accept the same value are not detected.
+The check needs only a grammar and can be used on its own:
+
+```python
+from fandango_coverage.lint import lint_grammar
+from fandango_coverage.load import load_spec
+
+grammar, _ = load_spec("spec.fan")
+print("\n".join(lint_grammar(grammar)))
+```
 
 ## Limitations
 
-- Symbol-count coverage cannot tell apart alternatives built from the same
-  symbols in a different order or grouping (`<a> <b> | <b> <a>`), and does
-  not see which symbols occur together. The tool warns about the
-  alternatives this affects; see "Untracked alternatives".
-- Each symbol of an alternation gets its own `absent` item, which is
-  covered as soon as another alternative is used. Percentages are therefore
-  somewhat higher than a per-alternative metric would give.
+- Where the children of a node fit its rule in more than one way,
+  alternative coverage is a guess; see "Ambiguous alternatives".
+- Symbol counts do not see the order of the children or which symbols occur
+  together. An alternation is counted there as well as under alternatives.
 - If two terminals of one rule accept the same value, a child counts for
-  both.
+  both in the symbol counts.
 - Helper functions used only by generators appear uncovered.
 - State that the spec's own code keeps between trees (caches, for example)
   lives for the whole run; a cache that is never cleared grows with the

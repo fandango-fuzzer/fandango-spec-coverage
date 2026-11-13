@@ -167,40 +167,109 @@ def test_check_rejects_child_the_rule_does_not_mention():
     )
 
 
-def untracked(rule):
-    grammar, _ = load_spec(spec_path("alternatives"))
-    found = GrammarRecorder(grammar).untracked_alternatives()
-    return [alternative for name, alternative in found if name == rule]
+def alternatives(inputs):
+    """The hits of every alternative item of the `alternatives` spec, by id."""
+    items = recorded("alternatives", inputs).alternative_items()
+    return {item["id"]: item["hits"] for item in items}
 
 
-def test_alternatives_with_the_same_symbols_are_untracked():
-    assert untracked("<order>") == ["<a> <b>", "<b> <a>"]
+def used(inputs):
+    return [
+        i for i, hits in alternatives(inputs).items() if hits and "<start>" not in i
+    ]
 
 
-def test_alternative_whose_counts_other_alternatives_also_give_is_untracked():
-    # <a> <b> ticks "<a>: once" and "<b>: once", as <a> and <b> do between them.
-    assert untracked("<together>") == ["<a> <b>"]
-    # <a> alone is "<b>: absent" and "<c>: absent"; the other two give one each.
-    assert untracked("<subset>") == ["<a>"]
+def test_alternative_items():
+    assert recorded("list", []).alternative_items() == [
+        {
+            "id": f"{rule} alternative {number}: {text}",
+            "rule": rule,
+            "alternative": text,
+            "hits": 0,
+            "first_tree": None,
+        }
+        for rule, number, text in [
+            ("<value>", 1, "<number>"),
+            ("<value>", 2, "<word>"),
+            ("<value>", 3, "<list>"),
+            ("<number>", 1, "'1'"),
+            ("<number>", 2, "'2'"),
+            ("<word>", 1, "'a'"),
+            ("<word>", 2, "'b'"),
+        ]
+    ]
 
 
-def test_untracked_alternatives_are_found_inside_groups_and_repetitions():
-    assert untracked("<grouped>") == ["<a> <b>", "<b> <a>"]
+def test_alternatives_are_numbered_through_all_alternations_of_a_rule():
+    assert [i for i in alternatives([]) if i.startswith("<twice>")] == [
+        "<twice> alternative 1: <a>",
+        "<twice> alternative 2: <a> <a>",
+        "<twice> alternative 3: <b>",
+        "<twice> alternative 4: <c>?",
+        "<twice> alternative 5: <b>",
+    ]
 
 
-def test_alternative_with_a_count_of_its_own_is_tracked():
-    assert untracked("<shorter>") == []  # <b>: absent / once
-    assert untracked("<plain>") == []
+def test_alternatives_are_told_apart_by_the_order_of_the_children():
+    assert used(["1ab"]) == ["<order> alternative 1: <a> <b>"]
+    assert used(["1ba"]) == ["<order> alternative 2: <b> <a>"]
 
 
-def test_an_alternative_written_several_times_counts_as_one():
-    assert untracked("<weighted>") == []  # <a> twice only makes it more likely
-    assert untracked("<repeated>") == ["<a> <b>", "<b> <a>"]
+def test_alternatives_are_told_apart_by_what_comes_with_a_symbol():
+    assert used(["2a"]) == ["<subset> alternative 1: <a>"]
+    assert used(["2ac"]) == ["<subset> alternative 3: <a> <c>"]
 
 
-def test_orders_of_a_permutation_are_not_reported():
-    assert untracked("<shuffled>") == []
+def test_alternatives_are_told_apart_by_the_number_of_repetitions():
+    assert used(["0aa"]) == ["<counted> alternative 1: <a>{2}"]
+    assert used(["0aaa"]) == ["<counted> alternative 2: <a>{3}"]
 
 
-def test_untracked_alternatives_of_unreachable_rules_are_not_reported():
-    assert untracked("<unused>") == []
+def test_alternatives_inside_a_repetition_count_once_per_node():
+    hits = alternatives(["3cabbaab", "3c"])
+    assert hits["<grouped> alternative 1: <a> <b>"] == 1
+    assert hits["<grouped> alternative 2: <b> <a>"] == 1
+
+
+def test_alternative_hits_and_first_tree():
+    items = recorded("alternatives", ["1ba", "1ab", "1ab"]).alternative_items()
+    item = next(i for i in items if i["id"] == "<order> alternative 1: <a> <b>")
+    assert (item["hits"], item["first_tree"]) == (2, 1)
+
+
+def test_an_alternative_written_several_times_is_one_item():
+    assert [i for i in alternatives([]) if i.startswith("<weighted>")] == [
+        "<weighted> alternative 1: <a>",
+        "<weighted> alternative 2: <b>",
+    ]
+    assert used(["4a"]) == ["<weighted> alternative 1: <a>"]
+
+
+def test_orders_of_a_permutation_are_not_items():
+    assert not [i for i in alternatives([]) if i.startswith("<shuffled>")]
+    assert used(["5cab"]) == []
+
+
+def test_children_that_fit_two_alternatives_count_for_the_first():
+    assert used(["6b"]) == ["<either> alternative 1: <a>? <b>"]
+    assert used(["7"]) == ["<blank> alternative 1: <a>*"]
+
+
+def test_a_leaf_that_two_terminals_accept_fits_either():
+    assert used(["8d"]) == ["<overlap> alternative 1: r'[dD]'"]
+    assert used(["8D"]) == ["<overlap> alternative 1: r'[dD]'"]
+    assert used(["8e"]) == ["<overlap> alternative 3: 'e'"]
+
+
+def test_a_leaf_of_a_new_kind_is_fitted_after_others_have_been_seen():
+    hits = alternatives(["8e", "8D", "8d"])  # one recorder for all three
+    assert [hits[i] for i in hits if i.startswith("<overlap>")] == [2, 0, 1]
+
+
+def test_check_rejects_children_that_do_not_fit_the_rule():
+    _, _, (tree,) = parsed("alternatives", ["1ab"])
+    grammar, _ = load_spec(spec_path("swapped"))
+    assert (
+        GrammarRecorder(grammar).check(tree)
+        == "<order> has children that do not fit its rule"
+    )

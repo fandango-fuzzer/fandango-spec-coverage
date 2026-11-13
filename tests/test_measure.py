@@ -22,14 +22,16 @@ def test_summary_and_trees(trees_dir):
     assert result["trees"] == {"total": 3, "used": 3, "skipped": [], "failed": []}
     assert result["summary"] == {
         "nonterminals": {"covered": 4, "total": 4},
+        "alternatives": {"covered": 5, "total": 7},
         "symbol_counts": {"covered": 14, "total": 17},
         "constraints": {"exercised": 10, "fully_covered": 4, "total": 10},
         "helper_lines": {"covered": 4, "total": 4},
         "helper_branches": {"covered": 2, "total": 2},
     }
     assert [
-        len(result[key]) for key in ("nonterminals", "symbol_counts", "constraints")
-    ] == [4, 17, 10]
+        len(result[key])
+        for key in ("nonterminals", "alternatives", "symbol_counts", "constraints")
+    ] == [4, 7, 17, 10]
 
 
 def test_growth_curve(trees_dir):
@@ -37,6 +39,7 @@ def test_growth_curve(trees_dir):
     keys = (
         "tree",
         "nonterminals",
+        "alternatives",
         "symbol_counts",
         "constraints_exercised",
         "constraints_fully_covered",
@@ -44,9 +47,9 @@ def test_growth_curve(trees_dir):
         "helper_branches",
     )
     assert [tuple(entry[key] for key in keys) for entry in growth] == [
-        ("t000.pickle#0", 1, 1, 6, 0, 1, 0),
-        ("t001.pickle#0", 4, 11, 10, 0, 3, 1),
-        ("t002.pickle#0", 4, 14, 10, 4, 4, 2),
+        ("t000.pickle#0", 1, 0, 1, 6, 0, 1, 0),
+        ("t001.pickle#0", 4, 4, 11, 10, 0, 3, 1),
+        ("t002.pickle#0", 4, 5, 14, 10, 4, 4, 2),
     ]
 
 
@@ -115,18 +118,16 @@ def own_warnings(caplog):
     return [r.getMessage() for r in caplog.records if r.name == "fandango_coverage"]
 
 
-def test_untracked_alternatives_are_logged(tmp_path, caplog):
+def test_ambiguous_alternatives_are_logged(tmp_path, caplog):
     spec = spec_path("alternatives")
     measure(spec, tmp_path)
-    assert own_warnings(caplog)[:2] == [
-        f"{spec}: <order>: symbol counts cannot tell whether the alternative <a> <b> "
-        "is used; give it a nonterminal of its own to track it",
-        f"{spec}: <order>: symbol counts cannot tell whether the alternative <b> <a> "
-        "is used; give it a nonterminal of its own to track it",
-    ]
-    assert len(own_warnings(caplog)) == 8
+    assert len(own_warnings(caplog)) == 11
+    assert own_warnings(caplog)[0] == (
+        f"{spec}: <either>: the children of a node do not always tell whether the "
+        "alternative <a>? <b> was used; give it a nonterminal of its own"
+    )
 
 
-def test_spec_without_untracked_alternatives_logs_nothing(tmp_path, caplog):
+def test_spec_without_ambiguous_alternatives_logs_nothing(tmp_path, caplog):
     measure(spec_path("list"), tmp_path)
     assert own_warnings(caplog) == []

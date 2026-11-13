@@ -19,15 +19,17 @@ def trees_dir(tmp_path):
 
 def test_report(trees_dir):
     text = render_text(measure(spec_path("constraints"), trees_dir))
-    assert text.splitlines()[:6] == [
+    assert text.splitlines()[:7] == [
         f"fandango-coverage: {spec_path('constraints')}, 2 trees (0 skipped, 0 failed)",
         "",
         "Nonterminals     4 / 4 (100.0%)",
+        "Alternatives     4 / 7 (57.1%)",
         "Symbol counts    11 / 17 (64.7%)",
         "Constraints      exercised 10 / 10 (100.0%), fully covered 0 / 10 (0.0%)",
         "Helper code      lines 3 / 4 (75.0%), branches 1 / 2 (50.0%)",
     ]
     assert "Uncovered nonterminals:" not in text  # nothing to list
+    assert "Uncovered alternatives:\n  <num> alternative 2: '2'\n" in text
     assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
     assert "Constraints not fully covered:\n" in text
     assert "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n" in text

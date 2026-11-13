@@ -16,6 +16,7 @@ def render_text(result: Result) -> str:
         f"({len(trees['skipped'])} skipped, {len(trees['failed'])} failed)",
         "",
         f"Nonterminals     {_ratio(**summary['nonterminals'])}",
+        f"Alternatives     {_ratio(**summary['alternatives'])}",
         f"Symbol counts    {_ratio(**summary['symbol_counts'])}",
         f"Constraints      exercised {_ratio(constraints['exercised'], constraints['total'])}, "
         f"fully covered {_ratio(constraints['fully_covered'], constraints['total'])}",
@@ -30,6 +31,10 @@ def render_text(result: Result) -> str:
     section(
         "Uncovered nonterminals:",
         [f"  {n['id']}" for n in result["nonterminals"] if not n["hits"]],
+    )
+    section(
+        "Uncovered alternatives:",
+        [f"  {a['id']}" for a in result["alternatives"] if not a["hits"]],
     )
     section(
         "Uncovered symbol counts:",

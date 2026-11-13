@@ -8,9 +8,11 @@ from pathlib import Path
 from fandango_coverage.constraint_cov import ConstraintRecorder
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
+from fandango_coverage.lint import lint_grammar
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
 from fandango_coverage.result import (
+    AlternativeItem,
     ConstraintItem,
     Count,
     NonterminalItem,
@@ -39,14 +41,8 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             constraint_recorder = ConstraintRecorder(constraints)
         except NotImplementedError as exc:
             raise SpecError(f"{spec_path}: {exc}") from exc
-        for rule, alternative in grammar_recorder.untracked_alternatives():
-            log.warning(
-                "%s: %s: symbol counts cannot tell whether the alternative %s is used; "
-                "give it a nonterminal of its own to track it",
-                spec_path,
-                rule,
-                alternative,
-            )
+        for warning in lint_grammar(grammar):
+            log.warning("%s: %s", spec_path, warning)
         helpers.sample(-1)
 
         for tree_id, tree, error in iter_trees(tree_dir):
@@ -73,12 +69,14 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
         helper_report, line_first, branch_first = helpers.finish(len(used) - 1)
 
     nonterminals = grammar_recorder.nonterminal_items()
+    alternatives = grammar_recorder.alternative_items()
     symbol_counts = grammar_recorder.symbol_count_items()
     constraint_items = constraint_recorder.items()
     functions = helper_report["functions"]
 
     n = len(used)
     nonterminal_curve = _cumulative((item["first_tree"] for item in nonterminals), n)
+    alternative_curve = _cumulative((item["first_tree"] for item in alternatives), n)
     symbol_curve = _cumulative((item["first_tree"] for item in symbol_counts), n)
     exercised_curve = _cumulative(map(_first_exercised, constraint_items), n)
     covered_curve = _cumulative(map(_first_fully_covered, constraint_items), n)
@@ -90,6 +88,7 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
         "trees": {"total": total, "used": n, "skipped": skipped, "failed": failed},
         "summary": {
             "nonterminals": _covered(nonterminals),
+            "alternatives": _covered(alternatives),
             "symbol_counts": _covered(symbol_counts),
             "constraints": {
                 "exercised": sum(1 for c in constraint_items if c["state"] != "never"),
@@ -102,6 +101,7 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             "helper_branches": _total([f["branches"] for f in functions]),
         },
         "nonterminals": nonterminals,
+        "alternatives": alternatives,
         "symbol_counts": symbol_counts,
         "constraints": constraint_items,
         "helpers": helper_report,
@@ -109,6 +109,7 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             {
                 "tree": tree_id,
                 "nonterminals": nonterminal_curve[i],
+                "alternatives": alternative_curve[i],
                 "symbol_counts": symbol_curve[i],
                 "constraints_exercised": exercised_curve[i],
                 "constraints_fully_covered": covered_curve[i],
@@ -120,7 +121,9 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
     }
 
 
-def _covered(items: Sequence[NonterminalItem | SymbolCountItem]) -> Count:
+def _covered(
+    items: Sequence[NonterminalItem | AlternativeItem | SymbolCountItem],
+) -> Count:
     return {"covered": sum(1 for item in items if item["hits"]), "total": len(items)}
 
 

@@ -28,8 +28,11 @@ To do this well it needs two things that Fandango does not provide today:
 Without them the tool currently has these limitations:
 
 - No `.fan` line numbers anywhere in its report.
-- Grammar coverage is an approximation. It counts how many children of each
-  symbol a node has, because a tree does not say which alternative was chosen.
+- Grammar coverage is an approximation, because a tree does not say which
+  alternative was chosen. The tool counts how many children of each symbol a
+  node has, and works out the alternatives by matching each node's children
+  against its rule. Where the children fit in more than one way it has to
+  guess.
 - Constraints are identified by their position in a list and by regenerated
   text.
 - Line numbers of Python helper code refer to code that Fandango regenerated,

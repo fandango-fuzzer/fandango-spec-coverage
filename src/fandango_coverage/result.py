@@ -19,6 +19,7 @@ class ConstraintCount(TypedDict):
 
 class Summary(TypedDict):
     nonterminals: Count
+    alternatives: Count
     symbol_counts: Count
     constraints: ConstraintCount
     helper_lines: Count
@@ -40,6 +41,14 @@ class Trees(TypedDict):
 class NonterminalItem(TypedDict):
     id: str
     hits: int
+    first_tree: int | None
+
+
+class AlternativeItem(TypedDict):
+    id: str
+    rule: str
+    alternative: str
+    hits: int  # nodes whose children the alternative helped to produce
     first_tree: int | None
 
 
@@ -87,6 +96,7 @@ class GrowthEntry(TypedDict):
 
     tree: str
     nonterminals: int
+    alternatives: int
     symbol_counts: int
     constraints_exercised: int
     constraints_fully_covered: int
@@ -99,6 +109,7 @@ class Result(TypedDict):
     trees: Trees
     summary: Summary
     nonterminals: list[NonterminalItem]
+    alternatives: list[AlternativeItem]
     symbol_counts: list[SymbolCountItem]
     constraints: list[ConstraintItem]
     helpers: Helpers
