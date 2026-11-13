@@ -25,7 +25,7 @@ def test_counts_for_every_node():
         ("constraint 2", "disjunction", 2, 1, 0, "both"),
         ("constraint 2 / or / operand 1", "comparison", 2, 1, 0, "both"),
         ("constraint 2 / or / operand 2", "comparison", 0, 3, 0, "only-false"),
-        ("constraint 3", "exists", 1, 0, 2, "only-true"),
+        ("constraint 3", "exists", 1, 2, 0, "both"),  # false where there is no <w>
         ("constraint 3 / exists / body", "comparison", 1, 0, 0, "only-true"),
         ("constraint 4", "conjunction", 3, 0, 0, "only-true"),
         ("constraint 4 / and / operand 1", "comparison", 3, 0, 0, "only-true"),
@@ -42,14 +42,17 @@ def test_what_every_tree_of_the_spec_fulfils_must_hold():
     ]
 
 
-def test_quantifier_over_nothing_is_vacuous_and_its_body_never_runs():
+def test_forall_over_nothing_is_vacuous_and_its_body_never_runs():
     by_path = {i["path"]: i for i in recorded("constraints", [""])}
     assert by_path["constraint 1"]["state"] == "never"
     assert by_path["constraint 1"]["vacuous"] == 1
     assert by_path["constraint 1 / forall / body"]["state"] == "never"
-    assert (
-        by_path["constraint 3"]["state"] == "never"
-    )  # exists over nothing: vacuous, not false
+
+
+def test_exists_over_nothing_is_false_as_in_fandango():
+    by_path = {i["path"]: i for i in recorded("constraints", [""])}
+    assert by_path["constraint 3"]["state"] == "only-false"
+    assert by_path["constraint 3 / exists / body"]["state"] == "never"
 
 
 def test_first_tree_indices():

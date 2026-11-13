@@ -119,7 +119,8 @@ or a `forall` among those is made of. Such a node is marked `must_hold` and
 is fully covered once it was seen true. What an `or` or an `exists` is made
 of may be true or false, and has to be seen both ways.
 
-An evaluation is `vacuous` when it had nothing to check: a `forall` over
+An evaluation is `vacuous`, and counts as neither true nor false, when it had
+nothing to check: a `forall` over
 zero elements, or a leaf whose nonterminals do not occur in the tree.
 Soft constraints (`minimizing`, `maximizing`) are ignored.
 
@@ -147,7 +148,6 @@ reported as `<module>`.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
-- An `exists` over zero elements is reported as vacuous, not as false.
 - Boolean logic written inside a leaf expression is not broken down; the
   leaf is one item.
 - No `.fan` line numbers.

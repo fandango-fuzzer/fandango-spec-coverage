@@ -56,7 +56,7 @@ class ConstraintRecorder:
         # -> Renamed. A leaf with nothing to check in a tree is "vacuous". This counts
         #    the evaluations of leaves that were not, so that an "and" (say) can tell
         #    whether anything below it was checked: if not, it is vacuous itself.
-        self._checked = 0  # how often a leaf had something to check, so far
+        self._checked = 0  # how often a leaf or an "exists" was checked, so far
         self._tree_index = 0
         for number, root in enumerate(self._roots, 1):
             self._add(root, f"constraint {number}", True)
@@ -105,10 +105,15 @@ class ConstraintRecorder:
                 # matches its nonterminals: only the combinations tell.
                 vacuous = not node.combinations(tree, scope)
             elif isinstance(node, RepetitionBoundsConstraint):
+                # Fandango checks the rounds of the repetitions it finds in the tree.
                 vacuous = not tree.find_by_origin(node.repetition_id)
-            else:  # composite: did no leaf below have anything to check?
+            elif item["kind"] == "exists":
+                vacuous = (
+                    False  # as in Fandango: with nothing to choose from, it is false
+                )
+            else:  # the others: did no leaf below have anything to check?
                 vacuous = self._checked == checked_before
-            if not vacuous and item["kind"] in LEAF_KINDS:
+            if not vacuous and item["kind"] in (*LEAF_KINDS, "exists"):
                 self._checked += 1
             self._count(item, vacuous, result.success)
             return result
