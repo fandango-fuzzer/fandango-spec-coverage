@@ -26,10 +26,8 @@ def load_spec(spec_path: str | Path) -> tuple[Grammar, list[Constraint]]:
     return grammar, [c for c in constraints if isinstance(c, Constraint)]
 
 
-def iter_trees(
-    tree_dir: str | Path,
-) -> Iterator[tuple[str, DerivationTree | None, str | None]]:
-    """Yield (tree_id, tree, None) or (tree_id, None, reason) for every pickled object."""
+def iter_trees(tree_dir: str | Path) -> Iterator[tuple[str, DerivationTree | str]]:
+    """Yield (tree_id, tree), or (tree_id, why it cannot be used), for every pickled object."""
     tree_dir = Path(tree_dir)
     for path in sorted(tree_dir.rglob("*.pickle")):
         if not path.is_file():
@@ -38,7 +36,7 @@ def iter_trees(
         try:
             file = open(path, "rb")
         except OSError as exc:
-            yield f"{name}#0", None, f"cannot read: {exc}"
+            yield f"{name}#0", f"cannot read: {exc}"
             continue
         with file:
             index = 0
@@ -48,22 +46,9 @@ def iter_trees(
                 try:
                     obj = pickle.load(file)
                 except Exception as exc:
-                    yield tree_id, None, f"cannot unpickle: {exc}"
+                    yield tree_id, f"cannot unpickle: {exc}"
                     break
-                if not isinstance(obj, DerivationTree):
-                    yield tree_id, None, f"not a derivation tree: {type(obj).__name__}"
-                    continue
-                _reset_hashes(obj)
-                yield tree_id, obj, None
-
-
-def _reset_hashes(tree: DerivationTree) -> None:
-    # Fandango pickles its cached hashes, but string hashes differ between
-    # processes, so an unpickled symbol would not be found in a parsed grammar.
-    stack = [tree]
-    while stack:
-        node = stack.pop()
-        node.hash_cache = None
-        node.symbol._hash_cache = None
-        stack.extend(node.children)
-        stack.extend(node.sources)
+                if isinstance(obj, DerivationTree):
+                    yield tree_id, obj
+                else:
+                    yield tree_id, f"not a derivation tree: {type(obj).__name__}"

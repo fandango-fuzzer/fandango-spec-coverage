@@ -69,7 +69,10 @@ def test_skipped_tree_contributes_nothing(trees_dir):
         "used": 3,
         "failed": [],
         "skipped": [
-            {"tree": "zzz.pickle#0", "reason": "<list> is not defined in the grammar"}
+            {
+                "tree": "zzz.pickle#0",
+                "reason": "<start> has children that do not fit its rule",
+            }
         ],
     }
     assert (result["summary"], result["growth"]) == (
@@ -128,16 +131,17 @@ def test_ambiguous_alternatives_are_logged(tmp_path, caplog):
     )
 
 
-def test_ambiguity_that_only_the_trees_show_is_logged_after_them(tmp_path, caplog):
+def test_ambiguity_that_only_the_trees_show_is_logged(tmp_path, caplog):
     spec = spec_path("alternatives")
     _, _, trees = parsed("alternatives", ["ra", "rk"])  # both regexes accept "k"
     write_pickles(tmp_path, trees)
     measure(spec, tmp_path)
-    assert own_warnings(caplog)[14:] == [
-        f"{spec}: <regexes>: the children of a node do not always tell whether the "
-        f"alternative {alternative} was used; give it a nonterminal of its own"
-        for alternative in ("r'[a-m]'", "r'[k-z]'")
-    ]
+    assert len(own_warnings(caplog)) == 16
+    for alternative in ("r'[a-m]'", "r'[k-z]'"):
+        assert (
+            f"{spec}: <regexes>: the children of a node do not always tell whether the "
+            f"alternative {alternative} was used; give it a nonterminal of its own"
+        ) in own_warnings(caplog)
 
 
 def test_spec_without_ambiguous_alternatives_logs_nothing(tmp_path, caplog):

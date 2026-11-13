@@ -38,27 +38,43 @@ class Trees(TypedDict):
     failed: list[TreeNote]  # constraint evaluation raised
 
 
-class NonterminalItem(TypedDict):
+class Item(TypedDict):
+    """Something to cover, here a nonterminal: `hits` counts its nodes."""
+
     id: str
     hits: int
     first_tree: int | None
 
 
-class AlternativeItem(TypedDict):
-    id: str
+class AlternativeItem(Item):
+    """`hits` counts the nodes whose children the alternative helped to produce."""
+
     rule: str
     alternative: str
-    hits: int  # nodes whose children the alternative helped to produce
-    first_tree: int | None
 
 
-class SymbolCountItem(TypedDict):
-    id: str
+class SymbolCountItem(Item):
     rule: str
     symbol: str
     bucket: str  # absent, once or many
-    hits: int
-    first_tree: int | None
+
+
+class HelperLineItem(Item):
+    """A line of the spec's Python code. `hits` counts the trees that ran it;
+    loading the spec counts for the first tree."""
+
+    function: str
+    line: int
+    text: str
+
+
+class HelperBranchItem(Item):
+    """A branch from `line` to the line `to`; a negative `to` leaves the function."""
+
+    function: str
+    line: int
+    to: int
+    text: str
 
 
 class ConstraintItem(TypedDict):
@@ -72,23 +88,6 @@ class ConstraintItem(TypedDict):
     state: str  # never, only-true, only-false or both
     first_true: int | None
     first_false: int | None
-
-
-class MissingLine(TypedDict):
-    line: int
-    text: str
-
-
-class HelperFunction(TypedDict):
-    name: str
-    lines: Count
-    branches: Count
-    missing_lines: list[MissingLine]
-    missing_branches: list[list[int]]
-
-
-class Helpers(TypedDict):
-    functions: list[HelperFunction]
 
 
 class GrowthEntry(TypedDict):
@@ -108,9 +107,10 @@ class Result(TypedDict):
     spec: str
     trees: Trees
     summary: Summary
-    nonterminals: list[NonterminalItem]
+    nonterminals: list[Item]
     alternatives: list[AlternativeItem]
     symbol_counts: list[SymbolCountItem]
     constraints: list[ConstraintItem]
-    helpers: Helpers
+    helper_lines: list[HelperLineItem]
+    helper_branches: list[HelperBranchItem]
     growth: list[GrowthEntry]

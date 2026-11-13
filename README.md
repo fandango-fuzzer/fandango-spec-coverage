@@ -102,8 +102,9 @@ An evaluation is `vacuous` when it had nothing to check: a `forall` over
 zero elements, or a leaf whose nonterminals do not occur in the tree.
 Soft constraints (`minimizing`, `maximizing`) are ignored.
 
-**Helper code.** Line and branch coverage of the spec's Python code, per
-function, measured with coverage.py while the constraints are evaluated.
+**Helper code.** Every line and every branch of the spec's Python code,
+measured with coverage.py while the constraints are evaluated. Its `hits`
+count the trees that ran it; loading the spec counts for the first tree.
 Code inside `exec('''...''')` strings is included; module-level code is
 reported as `<module>`.
 
@@ -117,7 +118,7 @@ them. With
 ```
 
 a lone `<b>` fits both alternatives. The tool then counts the first one that
-fits, which may not be the one that was used. When it loads a spec, it warns
+fits, which may not be the one that was used. After the trees, it warns
 about every alternative this can happen to:
 
 ```
@@ -131,9 +132,9 @@ accepts (`r"[dD]" | "d"`). Rules that cannot be reached from `<start>` are
 not checked.
 
 Whether two regexes accept the same value (`r"[a-m]" | r"[k-z]"`) is not
-decided from the spec. When a tree has a leaf that two terminals of its rule
-accept, the spec is checked again with that knowledge after the trees have
-been read, and any further alternatives are reported then. So the tool never
+decided from the spec. The spec is therefore checked after the trees have
+been read: when a tree has a leaf that two terminals of its rule accept, the
+alternatives this makes ambiguous are reported too. So the tool never
 takes the first of several fits without a warning about that alternative.
 
 To make such an alternative unambiguous, move it into a rule of its own:

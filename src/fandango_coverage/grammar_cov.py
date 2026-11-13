@@ -1,6 +1,7 @@
 """Nonterminal, alternative and symbol-count coverage of a grammar."""
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from itertools import combinations
 
@@ -17,7 +18,7 @@ from fandango.language.symbols.terminal import Terminal, _compile
 from fandango.language.tree import DerivationTree
 from fandango.language.tree_value import TreeValueType
 
-from fandango_coverage.result import AlternativeItem, NonterminalItem, SymbolCountItem
+from fandango_coverage.result import AlternativeItem, Item, SymbolCountItem
 
 BUCKETS = ("absent", "once", "many")
 
@@ -76,26 +77,9 @@ def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     return pattern == word
 
 
-def _rule_symbols(node: Node) -> list[Symbol]:
-    """The distinct symbols of a rule, in order of first appearance."""
-    if isinstance(node, (TerminalNode, NonTerminalNode)):
-        return [node.symbol]
-    parts: Sequence[Node]
-    if isinstance(node, Alternative):
-        parts = node.alternatives
-    elif isinstance(node, Concatenation):
-        parts = node.nodes
-    elif isinstance(node, Repetition):
-        parts = [node.node]
-    else:
-        raise NotImplementedError(f"unsupported grammar node: {type(node).__name__}")
-    return list(
-        dict.fromkeys(symbol for part in parts for symbol in _rule_symbols(part))
-    )
-
-
 def reachable_rules(grammar: Grammar) -> dict[Symbol, list[Symbol]]:
-    """The nonterminals reachable from <start>, each with the symbols of its rule."""
+    """The nonterminals reachable from <start>, each with the distinct symbols of its
+    rule in order of first appearance."""
     symbols: dict[Symbol, list[Symbol]] = {}
     todo: list[Symbol] = [NonTerminal("<start>")]
     while todo:
@@ -105,7 +89,16 @@ def reachable_rules(grammar: Grammar) -> dict[Symbol, list[Symbol]]:
             and symbol in grammar.rules
             and symbol not in symbols
         ):
-            symbols[symbol] = _rule_symbols(grammar.rules[symbol])
+            nodes = NonTerminalNode(symbol, grammar.grammar_settings).descendents(
+                grammar, filter_controlflow=True
+            )
+            symbols[symbol] = list(
+                dict.fromkeys(
+                    node.symbol
+                    for node in nodes
+                    if isinstance(node, (TerminalNode, NonTerminalNode))
+                )
+            )
             todo.extend(symbols[symbol])
     return symbols
 
@@ -136,7 +129,7 @@ def rule_alternatives(rule: Node) -> list[list[Node]]:
 
 
 class _Fit:
-    """Reads off the children of a node which alternatives of its rule produced them.
+    """Reads off the children of a node how its rule produced them.
 
     The rule becomes a regular expression over one character per child, with a
     group around every alternative. If the children fit in several ways, the
@@ -146,19 +139,22 @@ class _Fit:
     def __init__(
         self,
         rule: Node,
-        terminals: list[Terminal],
-        items: dict[int, AlternativeItem],
+        symbols: list[Symbol],
+        alternatives: dict[int, AlternativeItem],
+        counts: dict[tuple[Symbol, int], SymbolCountItem],
     ) -> None:
         self._rule = rule
-        self._terminals = terminals
-        self._items = items  # id of an alternative's node -> its item
+        self._symbols = symbols
+        self._terminals = [s for s in symbols if isinstance(s, Terminal)]
+        self._alternatives = alternatives  # id of an alternative's node -> its item
+        self._counts = counts  # (symbol, bucket number) -> its item
         # nonterminal, or the terminals of the rule that accept a leaf -> character
         self._chars: dict[Symbol | tuple[Terminal, ...], str] = {}
         self._regex: re.Pattern[str] | None = None
         self._groups: list[AlternativeItem] = []  # the item of every group
 
-    def used(self, children: Sequence[DerivationTree]) -> list[AlternativeItem] | None:
-        """The alternatives that produced `children`, or None if the children do not fit the rule."""
+    def covered(self, children: Sequence[DerivationTree]) -> list[Item] | None:
+        """The items that `children` cover, or None if the children do not fit the rule."""
         word = "".join(self._char(child.symbol) for child in children)
         if self._regex is None:
             self._groups = []
@@ -166,9 +162,20 @@ class _Fit:
         match = self._regex.fullmatch(word)
         if match is None:
             return None
-        items = zip(self._groups, match.groups(), strict=True)
+        groups = zip(self._groups, match.groups(), strict=True)
         # A repeated alternative has a group per copy: count the item once.
-        return list({id(i): i for i, text in items if text is not None}.values())
+        items: list[Item] = list(
+            {id(i): i for i, text in groups if text is not None}.values()
+        )
+        counts = Counter[Symbol]()
+        for key, char in self._chars.items():
+            for symbol in key if isinstance(key, tuple) else (key,):
+                counts[symbol] += word.count(char)
+        for symbol in self._symbols:
+            bucket = self._counts.get((symbol, min(counts[symbol], 2)))
+            if bucket is not None:
+                items.append(bucket)
+        return items
 
     def overlapping(self) -> set[frozenset[Terminal]]:
         """Pairs of terminals of the rule that have accepted the same leaf."""
@@ -201,7 +208,7 @@ class _Fit:
         if isinstance(node, Alternative):
             parts = []
             for alternative in node.alternatives:
-                item = self._items.get(id(alternative))
+                item = self._alternatives.get(id(alternative))
                 if item is not None:
                     self._groups.append(item)
                 part = self._pattern(alternative)
@@ -215,9 +222,7 @@ class _Fit:
         raise NotImplementedError(f"unsupported grammar node: {type(node).__name__}")
 
 
-def _bump(
-    item: NonterminalItem | AlternativeItem | SymbolCountItem, tree_index: int
-) -> None:
+def _bump(item: Item, tree_index: int) -> None:
     item["hits"] += 1
     if item["first_tree"] is None:
         item["first_tree"] = tree_index
@@ -225,27 +230,22 @@ def _bump(
 
 class GrammarRecorder:
     def __init__(self, grammar: Grammar) -> None:
-        self._rules = grammar.rules
         self._start = NonTerminal("<start>")
-        # reachable nonterminal -> symbols of its rule
-        self._symbols = reachable_rules(grammar)
-
-        self._nonterminals: dict[Symbol, NonterminalItem] = {}
-        # (nonterminal, symbol, bucket number) -> item
-        self._counts: dict[tuple[Symbol, Symbol, int], SymbolCountItem] = {}
+        self._nonterminals: dict[Symbol, Item] = {}
         self._alternatives: list[AlternativeItem] = []
-        self._fits: dict[Symbol, _Fit] = {}  # nonterminal with alternatives -> fit
-        for nonterminal, rule in self._rules.items():
-            if nonterminal not in self._symbols:
+        self._counts: list[SymbolCountItem] = []
+        self._fits: dict[Symbol, _Fit] = {}  # reachable nonterminal -> fit of its rule
+        reachable = reachable_rules(grammar)
+        for nonterminal, rule in grammar.rules.items():
+            if nonterminal not in reachable:
                 continue
-            symbols = self._symbols[nonterminal]
             name = nonterminal.format_as_spec()
             self._nonterminals[nonterminal] = {
                 "id": name,
                 "hits": 0,
                 "first_tree": None,
             }
-            items: dict[int, AlternativeItem] = {}
+            alternatives: dict[int, AlternativeItem] = {}
             for number, copies in enumerate(rule_alternatives(rule), start=1):
                 text = copies[0].format_as_spec()
                 item: AlternativeItem = {
@@ -256,17 +256,15 @@ class GrammarRecorder:
                     "first_tree": None,
                 }
                 self._alternatives.append(item)
-                items.update((id(copy), item) for copy in copies)
-            if items:
-                terminals = [s for s in symbols if isinstance(s, Terminal)]
-                self._fits[nonterminal] = _Fit(rule, terminals, items)
-            for symbol in symbols:
+                alternatives.update((id(copy), item) for copy in copies)
+            counts: dict[tuple[Symbol, int], SymbolCountItem] = {}
+            for symbol in reachable[nonterminal]:
                 buckets = possible_buckets(rule, symbol)
                 if len(buckets) < 2:
                     continue  # no choice, nothing to cover
                 text = symbol.format_as_spec()
                 for bucket in sorted(buckets):
-                    self._counts[nonterminal, symbol, bucket] = {
+                    counts[symbol, bucket] = {
                         "id": f"{name} -> {text}: {BUCKETS[bucket]}",
                         "rule": name,
                         "symbol": text,
@@ -274,60 +272,35 @@ class GrammarRecorder:
                         "hits": 0,
                         "first_tree": None,
                     }
+            self._counts.extend(counts.values())
+            self._fits[nonterminal] = _Fit(
+                rule, reachable[nonterminal], alternatives, counts
+            )
 
-    def check(self, tree: DerivationTree) -> str | None:
-        """Why the tree does not fit the grammar, or None if it does."""
+    def record(self, tree: DerivationTree, tree_index: int) -> str | None:
+        """Count the tree. If it does not fit the grammar, count nothing and return why."""
         if tree.symbol != self._start:
             return f"root is {tree.symbol.format_as_spec()}, not <start>"
-        stack = [tree]
-        while stack:
-            node = stack.pop()
-            for child in node.children:
-                if child.symbol.is_terminal:
-                    continue
-                if child.symbol not in self._rules:
-                    return (
-                        f"{child.symbol.format_as_spec()} is not defined in the grammar"
-                    )
-                if child.symbol not in self._symbols.get(node.symbol, ()):
-                    return (
-                        f"{node.symbol.format_as_spec()} has a child "
-                        f"{child.symbol.format_as_spec()} that its rule does not mention"
-                    )
-            if node.symbol in self._fits and (
-                self._fits[node.symbol].used(node.children) is None
-            ):
-                return f"{node.symbol.format_as_spec()} has children that do not fit its rule"
-            stack.extend(reversed(node.children))
-        return None
-
-    def record(self, tree: DerivationTree, tree_index: int) -> None:
+        hit: list[Item] = []
         stack = [tree]
         while stack:
             node = stack.pop()
             if node.symbol.is_terminal:
                 continue
-            stack.extend(node.children)
-            _bump(self._nonterminals[node.symbol], tree_index)
-            if node.symbol in self._fits:
-                # check() has made sure that the children fit
-                for alternative in self._fits[node.symbol].used(node.children) or ():
-                    _bump(alternative, tree_index)
-            symbols = self._symbols[node.symbol]
-            counts = dict.fromkeys(symbols, 0)
-            for child in node.children:
-                if not isinstance(child.symbol, Terminal):
-                    counts[child.symbol] += 1
-                    continue
-                for symbol in symbols:
-                    if isinstance(symbol, Terminal) and accepts(symbol, child.symbol):
-                        counts[symbol] += 1
-            for symbol, count in counts.items():
-                item = self._counts.get((node.symbol, symbol, min(count, 2)))
-                if item is not None:
-                    _bump(item, tree_index)
+            fit = self._fits.get(node.symbol)
+            if fit is None:
+                return f"{node.symbol.format_as_spec()} is not defined in the grammar"
+            covered = fit.covered(node.children)
+            if covered is None:
+                return f"{node.symbol.format_as_spec()} has children that do not fit its rule"
+            hit.append(self._nonterminals[node.symbol])
+            hit.extend(covered)
+            stack.extend(reversed(node.children))
+        for item in hit:
+            _bump(item, tree_index)
+        return None
 
-    def nonterminal_items(self) -> list[NonterminalItem]:
+    def nonterminal_items(self) -> list[Item]:
         return list(self._nonterminals.values())
 
     def overlapping_terminals(self) -> set[frozenset[Terminal]]:
@@ -340,4 +313,4 @@ class GrammarRecorder:
         return self._alternatives
 
     def symbol_count_items(self) -> list[SymbolCountItem]:
-        return list(self._counts.values())
+        return self._counts

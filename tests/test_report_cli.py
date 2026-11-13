@@ -33,10 +33,8 @@ def test_report(trees_dir):
     assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
     assert "Constraints not fully covered:\n" in text
     assert "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n" in text
-    assert (
-        "Helper code not covered:\n  small: 2 / 3 lines, 1 / 2 branches\n      return False\n"
-        in text
-    )
+    assert "Uncovered helper lines:\n  small:4: return False\n" in text
+    assert "Uncovered helper branches:\n  small:2 -> 4: if int(str(x)) < 3:\n" in text
     assert "Skipped trees:" not in text and "Failed trees:" not in text
 
 

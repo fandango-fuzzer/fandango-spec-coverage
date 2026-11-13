@@ -48,18 +48,14 @@ def render_text(result: Result) -> str:
             if c["state"] != "both"
         ],
     )
-    helper_lines = []
-    for function in result["helpers"]["functions"]:
-        if function["missing_lines"] or function["missing_branches"]:
-            helper_lines.append(
-                f"  {function['name']}: "
-                f"{function['lines']['covered']} / {function['lines']['total']} lines, "
-                f"{function['branches']['covered']} / {function['branches']['total']} branches"
-            )
-            helper_lines.extend(
-                f"      {missing['text']}" for missing in function["missing_lines"]
-            )
-    section("Helper code not covered:", helper_lines)
+    section(
+        "Uncovered helper lines:",
+        [f"  {line['id']}" for line in result["helper_lines"] if not line["hits"]],
+    )
+    section(
+        "Uncovered helper branches:",
+        [f"  {b['id']}" for b in result["helper_branches"] if not b["hits"]],
+    )
     section(
         "Skipped trees:", [f"  {t['tree']}: {t['reason']}" for t in trees["skipped"]]
     )

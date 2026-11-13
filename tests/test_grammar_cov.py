@@ -1,3 +1,5 @@
+import pickle
+
 from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.symbols.terminal import Terminal
 
@@ -10,8 +12,7 @@ def recorded(name, inputs):
     grammar, _, trees = parsed(name, inputs)
     recorder = GrammarRecorder(grammar)
     for index, tree in enumerate(trees):
-        assert recorder.check(tree) is None
-        recorder.record(tree, index)
+        assert recorder.record(tree, index) is None
     return recorder
 
 
@@ -137,34 +138,53 @@ def test_accepts_uses_full_match():
     assert not accepts(Terminal("ab"), Terminal("abc"))
 
 
-def test_check_accepts_a_fitting_tree():
-    grammar, _, (tree,) = parsed("list", ["[1,[2]]"])
-    assert GrammarRecorder(grammar).check(tree) is None
-
-
-def test_check_rejects_wrong_root():
-    grammar, _, (tree,) = parsed("list", ["[1]"])
-    assert (
-        GrammarRecorder(grammar).check(tree.children[0])
-        == "root is <list>, not <start>"
+def rejected(grammar, tree):
+    """Why the tree does not fit the grammar; nothing of it may have been counted."""
+    recorder = GrammarRecorder(grammar)
+    reason = recorder.record(tree, 0)
+    items = (
+        recorder.nonterminal_items()
+        + recorder.alternative_items()
+        + recorder.symbol_count_items()
     )
+    assert not any(item["hits"] for item in items)
+    return reason
 
 
-def test_check_rejects_unknown_nonterminal():
+def test_record_accepts_a_fitting_tree():
+    grammar, _, (tree,) = parsed("list", ["[1,[2]]"])
+    assert GrammarRecorder(grammar).record(tree, 0) is None
+
+
+def test_record_rejects_wrong_root():
+    grammar, _, (tree,) = parsed("list", ["[1]"])
+    assert rejected(grammar, tree.children[0]) == "root is <list>, not <start>"
+
+
+def test_record_rejects_unknown_nonterminal():
     _, _, (tree,) = parsed("list", ["[1]"])
     grammar, _ = load_spec(spec_path("reps"))
-    assert (
-        GrammarRecorder(grammar).check(tree) == "<list> is not defined in the grammar"
-    )
+    assert rejected(grammar, tree) == "<start> has children that do not fit its rule"
 
 
-def test_check_rejects_child_the_rule_does_not_mention():
+def test_record_rejects_a_root_the_grammar_does_not_find():
+    grammar, _, (tree,) = parsed("list", ["[1]"])
+    tree = pickle.loads(pickle.dumps(tree))  # symbols of its own
+    # A tree pickled by an older Fandango carries the hashes of another process.
+    tree.symbol._hash_cache = hash(tree.symbol) + 1
+    assert rejected(grammar, tree) == "<start> is not defined in the grammar"
+
+
+def test_record_rejects_child_the_rule_does_not_mention():
     _, _, (tree,) = parsed("reps", ["abbdd"])
     grammar, _ = load_spec(spec_path("shuffled"))
-    assert (
-        GrammarRecorder(grammar).check(tree)
-        == "<start> has a child <d> that its rule does not mention"
-    )
+    assert rejected(grammar, tree) == "<start> has children that do not fit its rule"
+
+
+def test_record_rejects_children_in_a_number_the_rule_does_not_allow():
+    grammar, _, (tree,) = parsed("reps", ["abbdd"])
+    tree.set_children(tree.children[:-1])  # <start> has no alternatives, but two <d>
+    assert rejected(grammar, tree) == "<start> has children that do not fit its rule"
 
 
 def alternatives(inputs):
@@ -288,10 +308,7 @@ def test_terminals_seen_to_accept_the_same_leaf_are_reported():
     }
 
 
-def test_check_rejects_children_that_do_not_fit_the_rule():
+def test_record_rejects_children_that_do_not_fit_the_rule():
     _, _, (tree,) = parsed("alternatives", ["1ab"])
     grammar, _ = load_spec(spec_path("swapped"))
-    assert (
-        GrammarRecorder(grammar).check(tree)
-        == "<order> has children that do not fit its rule"
-    )
+    assert rejected(grammar, tree) == "<order> has children that do not fit its rule"

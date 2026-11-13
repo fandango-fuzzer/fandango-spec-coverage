@@ -8,69 +8,97 @@ from helpers import spec_path
 def run(name, inputs):
     with HelperCoverage() as helpers:
         grammar, constraints = load_spec(spec_path(name))
-        helpers.sample(-1)
-        for index, word in enumerate(inputs):
+        for word in inputs:
             tree = grammar.parse(word)
             for constraint in constraints:
                 constraint.fitness(tree)
-            helpers.sample(index)
-        return helpers.finish(len(inputs) - 1)
+            helpers.next_tree()
+        return helpers.finish()
 
 
-def by_name(report):
-    return {function["name"]: function for function in report["functions"]}
+def rows(items):
+    return {item["id"]: (item["hits"], item["first_tree"]) for item in items}
 
 
 def test_partial_coverage_of_a_helper():
-    report, line_first, branch_first = run("constraints", ["1a"])
-    functions = by_name(report)
-    assert functions["<module>"]["lines"] == {"covered": 1, "total": 1}
-    assert functions["small"] == {
-        "name": "small",
-        "lines": {"covered": 2, "total": 3},
-        "branches": {"covered": 1, "total": 2},
-        "missing_lines": [{"line": 4, "text": "return False"}],
-        "missing_branches": [[2, 4]],
+    lines, branches = run("constraints", ["1a"])
+    assert lines[3] == {
+        "id": "small:4: return False",
+        "function": "small",
+        "line": 4,
+        "text": "return False",
+        "hits": 0,
+        "first_tree": None,
     }
-    assert sorted(line_first) == [
-        -1,
-        0,
-        0,
-    ]  # def at load time, two body lines at tree 0
-    assert branch_first == [0]
+    assert rows(lines) == {
+        "<module>:1: def small(x):": (1, 0),  # run when the spec is loaded
+        "small:2: if int(str(x)) < 3:": (1, 0),
+        "small:3: return True": (1, 0),
+        "small:4: return False": (0, None),
+    }
+    assert branches[1] == {
+        "id": "small:2 -> 4: if int(str(x)) < 3:",
+        "function": "small",
+        "line": 2,
+        "to": 4,
+        "text": "if int(str(x)) < 3:",
+        "hits": 0,
+        "first_tree": None,
+    }
+    assert rows(branches) == {
+        "small:2 -> 3: if int(str(x)) < 3:": (1, 0),
+        "small:2 -> 4: if int(str(x)) < 3:": (0, None),
+    }
 
 
-def test_full_coverage_of_a_helper():
-    report, line_first, branch_first = run("constraints", ["1a", "3"])
-    small = by_name(report)["small"]
-    assert (small["lines"], small["branches"]) == (
-        {"covered": 3, "total": 3},
-        {"covered": 2, "total": 2},
-    )
-    assert (small["missing_lines"], small["missing_branches"]) == ([], [])
-    assert sorted(line_first) == [-1, 0, 0, 1]
-    assert sorted(branch_first) == [0, 1]
+def test_hits_count_trees_and_first_tree_is_the_first():
+    lines, branches = run("constraints", ["", "1a", "3", "2"])
+    assert rows(lines) == {
+        "<module>:1: def small(x):": (1, 0),
+        "small:2: if int(str(x)) < 3:": (3, 1),
+        "small:3: return True": (2, 1),
+        "small:4: return False": (1, 2),
+    }
+    assert rows(branches) == {
+        "small:2 -> 3: if int(str(x)) < 3:": (2, 1),
+        "small:2 -> 4: if int(str(x)) < 3:": (1, 2),
+    }
 
 
 def test_helper_never_called():
-    report, line_first, branch_first = run("constraints", [""])
-    assert by_name(report)["small"]["lines"] == {"covered": 0, "total": 3}
-    assert (line_first, branch_first) == ([-1], [])
+    lines, branches = run("constraints", [""])
+    assert [hits for hits, _ in rows(lines).values()] == [1, 0, 0, 0]
+    assert [hits for hits, _ in rows(branches).values()] == [0, 0]
+
+
+def test_statement_of_several_lines():
+    # Only code in an exec'd string keeps its lines: Fandango rewrites the rest.
+    lines, branches = run("multiline", ["1"])
+    assert rows(lines[2:]) == {
+        "small:3: if (": (1, 0),
+        "small:7: return True": (1, 0),
+        "small:8: return False": (0, None),
+    }
+    assert rows(branches) == {
+        "small:3 -> 7: if (": (1, 0),
+        "small:3 -> 8: if (": (0, None),
+    }
 
 
 def test_code_inside_exec_is_measured():
-    report, _, _ = run("execspec", ["1"])
-    small = by_name(report)["small"]
-    assert small["lines"] == {"covered": 2, "total": 3}
-    assert small["missing_lines"] == [{"line": 5, "text": "return False"}]
-    assert (
-        sum(f["lines"]["total"] for f in report["functions"]) == 5
-    )  # exec statement, def, 3 body lines
+    lines, _ = run("execspec", ["1"])
+    assert [(line["function"], line["hits"]) for line in lines] == [
+        ("<module>", 1),  # the exec statement
+        ("<module>", 1),  # def, in the exec'd string
+        ("small", 1),
+        ("small", 1),
+        ("small", 0),
+    ]
+    assert lines[-1]["id"] == "small:5: return False"
 
 
 def test_spec_without_code():
-    report, line_first, branch_first = run("list", ["[1]"])
-    assert (report, line_first, branch_first) == ({"functions": []}, [], [])
+    assert run("list", ["[1]"]) == ([], [])
 
 
 def test_run_code_is_restored():
@@ -79,9 +107,8 @@ def test_run_code_is_restored():
     assert FandangoSpec.run_code is original
 
 
-def test_first_seen_indices_do_not_depend_on_the_working_directory(monkeypatch):
-    monkeypatch.chdir(
-        "/"
-    )  # coverage.py reports files below the working directory by relative path
-    _, line_first, branch_first = run("constraints", ["1a"])
-    assert (sorted(line_first), branch_first) == ([-1, 0, 0], [0])
+def test_items_do_not_depend_on_the_working_directory(monkeypatch):
+    expected = run("constraints", ["1a"])
+    # coverage.py reports files below the working directory by relative path
+    monkeypatch.chdir("/")
+    assert run("constraints", ["1a"]) == expected

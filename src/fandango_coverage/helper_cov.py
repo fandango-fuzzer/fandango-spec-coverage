@@ -4,6 +4,7 @@ import builtins
 import json
 import os
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Mapping
 from functools import partial
 from types import CodeType
@@ -11,24 +12,19 @@ from typing import Self, TypedDict
 
 import coverage
 from coverage.exceptions import NoDataError
+from coverage.python import PythonFileReporter
 from fandango.language.parse.spec import FandangoSpec
 
-from fandango_coverage.result import HelperFunction, Helpers
-
-
-class _RegionSummary(TypedDict):
-    covered_lines: int
-    num_statements: int
-    covered_branches: int
-    num_branches: int
+from fandango_coverage.result import HelperBranchItem, HelperLineItem
 
 
 class _Region(TypedDict):
     """What is read of one function in coverage.py's JSON report."""
 
-    summary: _RegionSummary
     start_line: int
+    executed_lines: list[int]
     missing_lines: list[int]
+    executed_branches: list[list[int]]
     missing_branches: list[list[int]]
 
 
@@ -36,8 +32,6 @@ class _FileReport(TypedDict):
     """What is read of one file in coverage.py's JSON report."""
 
     functions: dict[str, _Region]
-    executed_lines: list[int]
-    executed_branches: list[list[int]]
 
 
 class HelperCoverage:
@@ -47,8 +41,7 @@ class HelperCoverage:
         self._tmp = tempfile.TemporaryDirectory()
         self._dir = os.path.realpath(self._tmp.name)
         self._exec_count = 0
-        # (file name, line) or (file name, (from, to)) -> first tree index
-        self._first: dict[tuple[str, int | tuple[int, int]], int] = {}
+        self._tree = 0  # the tree that the code now running counts for
         self._original = FandangoSpec.run_code
         FandangoSpec.run_code = self._patched_run_code(self._original)  # type: ignore[method-assign]
         self._coverage = coverage.Coverage(
@@ -59,13 +52,12 @@ class HelperCoverage:
             include=[os.path.join(self._dir, "*")],
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
-        self._running = True
         self._coverage.start()
+        self._coverage.switch_context("0")  # loading the spec counts for the first tree
         return self
 
     def __exit__(self, *exc_info: object) -> None:
-        if self._running:
-            self._coverage.stop()
+        self._coverage.stop()  # does nothing after finish()
         FandangoSpec.run_code = self._original  # type: ignore[method-assign]
         self._tmp.cleanup()
 
@@ -78,14 +70,12 @@ class HelperCoverage:
     def _patched_run_code(
         self, original: Callable[[FandangoSpec, str], None]
     ) -> Callable[..., None]:
-        self_cov = self
-
         def run_code(spec: FandangoSpec, filename: str = "<input_>") -> None:
             if filename.startswith("<"):  # "<stdlib>" and other non-file sources
                 return original(spec, filename)
             text = spec.code_text
-            path = self_cov._write("spec_code.py", text)
-            spec.global_vars["exec"] = partial(self_cov._traced_exec, spec.global_vars)
+            path = self._write("spec_code.py", text)
+            spec.global_vars["exec"] = partial(self._traced_exec, spec.global_vars)
             # run_code exec()s whatever code_text holds, so hand it code compiled under our file name
             spec.code_text = compile(text, path, "exec")  # type: ignore[assignment]
             try:
@@ -113,20 +103,14 @@ class HelperCoverage:
             )
         builtins.exec(source, spec_globals if globals is None else globals, locals)
 
-    def sample(self, tree_index: int) -> None:
-        """Remember tree_index for every line and arc executed since the last sample."""
-        data = self._coverage.get_data()
-        for file in data.measured_files():
-            name = os.path.basename(file)
-            for line in data.lines(file) or ():
-                self._first.setdefault((name, line), tree_index)
-            for arc in data.arcs(file) or ():
-                self._first.setdefault((name, arc), tree_index)
+    def next_tree(self) -> None:
+        """Count the code that runs from now on for the next tree."""
+        self._tree += 1
+        self._coverage.switch_context(str(self._tree))
 
-    def finish(self, last_index: int) -> tuple[Helpers, list[int], list[int]]:
-        """Stop measuring; return (helpers report, first index per line, first index per branch)."""
+    def finish(self) -> tuple[list[HelperLineItem], list[HelperBranchItem]]:
+        """Stop measuring; return an item for every line and for every branch of the code."""
         self._coverage.stop()
-        self._running = False
         report_path = os.path.join(self._dir, "coverage.json")
         files: dict[str, _FileReport] = {}
         try:
@@ -136,47 +120,61 @@ class HelperCoverage:
         except NoDataError:
             pass
 
-        functions: list[HelperFunction] = []
-        line_first: list[int] = []
-        branch_first: list[int] = []
-        for path in sorted(files):
-            name = os.path.basename(
-                path
-            )  # the report's paths may be relative to the cwd
-            with open(os.path.join(self._dir, name), encoding="utf-8") as file:
+        data = self._coverage.get_data()
+        lines: list[HelperLineItem] = []
+        branches: list[HelperBranchItem] = []
+        # the report's paths may be relative to the working directory
+        by_name = {os.path.basename(path): report for path, report in files.items()}
+        for name in sorted(by_name):
+            path = os.path.join(self._dir, name)
+            # A line, or the (from, to) of a branch -> how many trees ran it, and the first
+            hits = Counter[int | tuple[int, int]]()
+            first: dict[int | tuple[int, int], int] = {}
+            # The report numbers a statement of several lines by its first, the data by each.
+            reporter = PythonFileReporter(path, self._coverage)
+            for tree in range(self._tree + 1):
+                data.set_query_context(str(tree))
+                ran: list[int | tuple[int, int]] = [
+                    *reporter.translate_lines(data.lines(path) or ()),
+                    *reporter.translate_arcs(data.arcs(path) or ()),
+                ]
+                hits.update(ran)
+                for key in ran:
+                    first.setdefault(key, tree)
+
+            with open(path, encoding="utf-8") as file:
                 source = file.read().splitlines()
-            entries = sorted(
-                files[path]["functions"].items(),
-                key=lambda entry: (entry[0] != "", entry[1]["start_line"]),
+            regions = sorted(
+                by_name[name]["functions"].items(),
+                key=lambda region: (region[0] != "", region[1]["start_line"]),
             )
-            for function, entry in entries:
-                summary = entry["summary"]
-                if not summary["num_statements"]:
-                    continue
-                functions.append(
-                    {
-                        "name": function or "<module>",
-                        "lines": {
-                            "covered": summary["covered_lines"],
-                            "total": summary["num_statements"],
-                        },
-                        "branches": {
-                            "covered": summary["covered_branches"],
-                            "total": summary["num_branches"],
-                        },
-                        "missing_lines": [
-                            {"line": line, "text": source[line - 1].strip()}
-                            for line in entry["missing_lines"]
-                        ],
-                        "missing_branches": entry["missing_branches"],
-                    }
-                )
-            line_first += [
-                self._first.get((name, line), last_index)
-                for line in files[path]["executed_lines"]
-            ]
-            branch_first += [
-                self._first.get((name, (branch[0], branch[1])), last_index)
-                for branch in files[path]["executed_branches"]
-            ]
-        return {"functions": functions}, line_first, branch_first
+            for function, region in regions:
+                function = function or "<module>"
+                for line in sorted(region["executed_lines"] + region["missing_lines"]):
+                    text = source[line - 1].strip()
+                    lines.append(
+                        {
+                            "id": f"{function}:{line}: {text}",
+                            "function": function,
+                            "line": line,
+                            "text": text,
+                            "hits": hits[line],
+                            "first_tree": first.get(line),
+                        }
+                    )
+                for line, to in sorted(
+                    region["executed_branches"] + region["missing_branches"]
+                ):
+                    text = source[line - 1].strip()
+                    branches.append(
+                        {
+                            "id": f"{function}:{line} -> {to if to > 0 else 'exit'}: {text}",
+                            "function": function,
+                            "line": line,
+                            "to": to,
+                            "text": text,
+                            "hits": hits[line, to],
+                            "first_tree": first.get((line, to)),
+                        }
+                    )
+        return lines, branches
