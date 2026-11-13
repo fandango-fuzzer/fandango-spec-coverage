@@ -52,6 +52,8 @@ class HelperCoverage:
             include=[os.path.join(self._dir, "*")],
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
+        # sys.monitoring, the default from Python 3.14 on, cannot tell contexts apart.
+        self._coverage.set_option("run:core", "ctrace")
         self._coverage.start()
         # coverage.py files every line that runs under the current context; here a
         # context is the index of a tree. The lines that run while the spec is
