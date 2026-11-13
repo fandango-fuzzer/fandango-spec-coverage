@@ -53,7 +53,10 @@ class HelperCoverage:
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
         self._coverage.start()
-        self._coverage.switch_context("0")  # loading the spec counts for the first tree
+        # coverage.py files every line that runs under the current context; here a
+        # context is the index of a tree. The lines that run while the spec is
+        # loaded (a "def", say) run before any tree: file them under the first.
+        self._coverage.switch_context("0")
         return self
 
     def __exit__(self, *exc_info: object) -> None:
