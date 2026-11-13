@@ -24,7 +24,7 @@ def test_summary_and_trees(trees_dir):
         "nonterminals": {"covered": 4, "total": 4},
         "alternatives": {"covered": 5, "total": 7},
         "symbol_counts": {"covered": 14, "total": 17},
-        "constraints": {"exercised": 10, "fully_covered": 4, "total": 10},
+        "constraints": {"exercised": 10, "fully_covered": 8, "total": 10},
         "helper_lines": {"covered": 4, "total": 4},
         "helper_branches": {"covered": 2, "total": 2},
     }
@@ -47,9 +47,9 @@ def test_growth_curve(trees_dir):
         "helper_branches",
     )
     assert [tuple(entry[key] for key in keys) for entry in growth] == [
-        ("t000.pickle#0", 1, 0, 1, 6, 0, 1, 0),
-        ("t001.pickle#0", 4, 4, 11, 10, 0, 3, 1),
-        ("t002.pickle#0", 4, 5, 14, 10, 4, 4, 2),
+        ("t000.pickle#0", 1, 0, 1, 6, 4, 1, 0),
+        ("t001.pickle#0", 4, 4, 11, 10, 7, 3, 1),
+        ("t002.pickle#0", 4, 5, 14, 10, 8, 4, 2),
     ]
 
 

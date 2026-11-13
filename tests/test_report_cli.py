@@ -25,14 +25,19 @@ def test_report(trees_dir):
         "Nonterminals     4 / 4 (100.0%)",
         "Alternatives     4 / 7 (57.1%)",
         "Symbol counts    11 / 17 (64.7%)",
-        "Constraints      exercised 10 / 10 (100.0%), fully covered 0 / 10 (0.0%)",
+        "Constraints      exercised 10 / 10 (100.0%), fully covered 7 / 10 (70.0%)",
         "Helper code      lines 3 / 4 (75.0%), branches 1 / 2 (50.0%)",
     ]
     assert "Uncovered nonterminals:" not in text  # nothing to list
     assert "Uncovered alternatives:\n  <num> alternative 2: '2'\n" in text
     assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
-    assert "Constraints not fully covered:\n" in text
-    assert "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n" in text
+    # Not listed: what every tree of the spec fulfils, like constraint 4 and its operands.
+    assert (
+        "Constraints not fully covered:\n"
+        "  only-true  constraint 2 / or / operand 1: str(<start>) != '3'\n"
+        "  only-false constraint 2 / or / operand 2: len(str(<start>)) > 5\n"
+        "  only-true  constraint 3 / exists / body: str(<w>) == 'a'\n"
+    ) in text
     assert "Uncovered helper lines:\n  small:4: return False\n" in text
     assert "Uncovered helper branches:\n  small:2 -> 4: if int(str(x)) < 3:\n" in text
     assert "Skipped trees:" not in text and "Failed trees:" not in text

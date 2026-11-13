@@ -13,7 +13,7 @@ class Count(TypedDict):
 
 class ConstraintCount(TypedDict):
     exercised: int  # evaluated at least once
-    fully_covered: int  # seen both true and false
+    fully_covered: int  # seen both true and false; seen true, if it must hold
     total: int
 
 
@@ -86,6 +86,9 @@ class ConstraintItem(TypedDict):
     false: int
     vacuous: int
     state: str  # never, only-true, only-false or both
+    must_hold: (
+        bool  # every tree of the spec fulfils it, so only-true is all there is to see
+    )
     first_true: int | None
     first_false: int | None
 

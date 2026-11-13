@@ -48,7 +48,7 @@ def render_text(result: Result) -> str:
         [
             f"  {c['state']:<10} {c['id']}"
             for c in result["constraints"]
-            if c["state"] != "both"
+            if not (c["true"] and (c["must_hold"] or c["false"]))
         ],
     )
     section(

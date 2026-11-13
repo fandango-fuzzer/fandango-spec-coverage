@@ -99,7 +99,13 @@ computed bounds. Each node counts its evaluations as `true`, `false` or
 | `never` | never really evaluated |
 | `only-true` | evaluated, always true |
 | `only-false` | evaluated, always false |
-| `both` | seen both true and false: fully covered |
+| `both` | seen both true and false |
+
+A node is fully covered once it is `both`. A node that every tree of the spec
+fulfils cannot get there: a `where` constraint itself, and all that an `and`
+or a `forall` among those is made of. Such a node is marked `must_hold` and
+is fully covered once it was seen true. What an `or` or an `exists` is made
+of may be true or false, and has to be seen both ways.
 
 An evaluation is `vacuous` when it had nothing to check: a `forall` over
 zero elements, or a leaf whose nonterminals do not occur in the tree.

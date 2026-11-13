@@ -56,9 +56,9 @@ class ConstraintRecorder:
         self._real = 0  # leaf evaluations that had something to evaluate
         self._tree_index = 0
         for number, root in enumerate(self._roots, 1):
-            self._add(root, f"constraint {number}")
+            self._add(root, f"constraint {number}", True)
 
-    def _add(self, node: Constraint, path: str) -> None:
+    def _add(self, node: Constraint, path: str, must_hold: bool) -> None:
         kind, children = _kind_and_children(node)
         text = node.format_as_spec()
         item: ConstraintItem = {
@@ -70,13 +70,17 @@ class ConstraintRecorder:
             "false": 0,
             "vacuous": 0,
             "state": "never",  # items() sets it
+            "must_hold": must_hold,
             "first_true": None,
             "first_false": None,
         }
         self._items.append(item)
         self._wrap(node, item)
         for suffix, child in children:
-            self._add(child, path + suffix)
+            # What must hold passes this on to all it is made of, unless one of them is enough.
+            self._add(
+                child, path + suffix, must_hold and kind in ("conjunction", "forall")
+            )
 
     def _wrap(self, node: Constraint, item: ConstraintItem) -> None:
         """Replace node.fitness on the instance, so Fandango's own recursion is recorded."""

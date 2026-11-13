@@ -33,6 +33,15 @@ def test_counts_for_every_node():
     ]
 
 
+def test_what_every_tree_of_the_spec_fulfils_must_hold():
+    # A "where", and all that an "and" or a "forall" that must hold is made of.
+    assert [i["path"] for i in recorded("constraints", []) if not i["must_hold"]] == [
+        "constraint 2 / or / operand 1",
+        "constraint 2 / or / operand 2",
+        "constraint 3 / exists / body",
+    ]
+
+
 def test_quantifier_over_nothing_is_vacuous_and_its_body_never_runs():
     by_path = {i["path"]: i for i in recorded("constraints", [""])}
     assert by_path["constraint 1"]["state"] == "never"

@@ -90,7 +90,7 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             "constraints": {
                 "exercised": sum(1 for c in constraint_items if c["state"] != "never"),
                 "fully_covered": sum(
-                    1 for c in constraint_items if c["state"] == "both"
+                    1 for c in constraint_items if _first_fully_covered(c) is not None
                 ),
                 "total": len(constraint_items),
             },
@@ -116,8 +116,13 @@ def _first_exercised(item: ConstraintItem) -> int | None:
 
 
 def _first_fully_covered(item: ConstraintItem) -> int | None:
-    """The first tree by which the constraint had been seen both true and false."""
+    """The first tree by which the constraint had been seen both true and false.
+
+    A constraint that every tree of the spec fulfils only has to be seen true.
+    """
     first_true, first_false = item["first_true"], item["first_false"]
+    if item["must_hold"]:
+        return first_true
     if first_true is None or first_false is None:
         return None
     return max(first_true, first_false)
