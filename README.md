@@ -61,8 +61,11 @@ example,
 gives two items, told apart by the order of the children.
 
 - An alternative written several times in one alternation, to make it more
-  likely, is one item.
-- The orders of a permutation (`[[<a> <b>]]`) are not items.
+  likely, is one item: the copies give the same children, so a tree cannot
+  tell them apart, and nothing else depends on which copy was used.
+- A permutation (`[[<a> <b> <c>]]`) counts too. Fandango turns it into nested
+  alternations, one for each symbol that can come next, and every
+  alternative of those is an item.
 - A node counts once for an alternative, however often a repetition made it
   use that alternative.
 - A tree with a node whose children do not match its rule does not fit the
@@ -124,8 +127,14 @@ fandango_coverage:WARNING: spec.fan: <x>: the children of a node do not always t
 An alternative is reported if some sequence of children fits its rule both
 with and without it. That includes alternatives that can both produce no
 children at all (`<a>* | <b>*`), and a literal that a regex of the same rule
-accepts (`r"[dD]" | "d"`). Two regexes that accept the same value are not
-noticed, and rules that cannot be reached from `<start>` are not checked.
+accepts (`r"[dD]" | "d"`). Rules that cannot be reached from `<start>` are
+not checked.
+
+Whether two regexes accept the same value (`r"[a-m]" | r"[k-z]"`) is not
+decided from the spec. When a tree has a leaf that two terminals of its rule
+accept, the spec is checked again with that knowledge after the trees have
+been read, and any further alternatives are reported then. So the tool never
+takes the first of several fits without a warning about that alternative.
 
 To make such an alternative unambiguous, move it into a rule of its own:
 
@@ -149,6 +158,9 @@ from fandango_coverage.load import load_spec
 grammar, _ = load_spec("spec.fan")
 print("\n".join(lint_grammar(grammar)))
 ```
+
+Pairs of terminals known to accept the same value can be passed as a second
+argument.
 
 ## Limitations
 

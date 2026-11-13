@@ -41,7 +41,8 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             constraint_recorder = ConstraintRecorder(constraints)
         except NotImplementedError as exc:
             raise SpecError(f"{spec_path}: {exc}") from exc
-        for warning in lint_grammar(grammar):
+        warnings = lint_grammar(grammar)
+        for warning in warnings:
             log.warning("%s: %s", spec_path, warning)
         helpers.sample(-1)
 
@@ -67,6 +68,12 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
             helpers.sample(index)
 
         helper_report, line_first, branch_first = helpers.finish(len(used) - 1)
+
+    # Whether two regexes accept the same leaf only the trees show.
+    overlapping = grammar_recorder.overlapping_terminals()
+    for warning in lint_grammar(grammar, overlapping):
+        if warning not in warnings:
+            log.warning("%s: %s", spec_path, warning)
 
     nonterminals = grammar_recorder.nonterminal_items()
     alternatives = grammar_recorder.alternative_items()

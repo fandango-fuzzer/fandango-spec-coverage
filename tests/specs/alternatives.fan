@@ -1,4 +1,4 @@
-<start> ::= "1" <order> | "2" <subset> | "3" <grouped> | "4" <weighted> | "5" <shuffled> | "6" <either> | "7" <blank> | "8" <overlap> | "9" <twice> | "0" <counted>
+<start> ::= "1" <order> | "2" <subset> | "3" <grouped> | "4" <weighted> | "5" <shuffled> | "6" <either> | "7" <blank> | "8" <overlap> | "9" <twice> | "0" <counted> | "m" <mixed> | "r" <regexes>
 <order> ::= <a> <b> | <b> <a>
 <subset> ::= <a> | <a> <b> | <a> <c>
 <grouped> ::= <c> (<a> <b> | <b> <a>)*
@@ -9,6 +9,8 @@
 <overlap> ::= r"[dD]" | "d" | "e"
 <twice> ::= (<a> | <a> <a> | <b>)* (<c>? | <b>)*
 <counted> ::= <a>{2} | <a>{3} | <a> <b> | <a> <c>
+<mixed> ::= [[<a> <b>]] | <a> <b>
+<regexes> ::= r"[a-m]" | r"[k-z]" | "A"
 <unused> ::= <a>? <b> | <b>
 <a> ::= "a"
 <b> ::= "b"

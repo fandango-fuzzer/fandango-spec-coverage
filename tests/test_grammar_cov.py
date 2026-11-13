@@ -245,9 +245,23 @@ def test_an_alternative_written_several_times_is_one_item():
     assert used(["4a"]) == ["<weighted> alternative 1: <a>"]
 
 
-def test_orders_of_a_permutation_are_not_items():
-    assert not [i for i in alternatives([]) if i.startswith("<shuffled>")]
-    assert used(["5cab"]) == []
+def test_orders_of_a_permutation_are_alternatives():
+    # Fandango turns [[<a> <b> <c>]] into nested alternations: first symbol, then the rest.
+    assert [i for i in alternatives([]) if i.startswith("<shuffled>")] == [
+        "<shuffled> alternative 1: <a> (<b> <c> | <c> <b>)",
+        "<shuffled> alternative 2: <b> (<a> <c> | <c> <a>)",
+        "<shuffled> alternative 3: <c> (<a> <b> | <b> <a>)",
+        "<shuffled> alternative 4: <b> <c>",
+        "<shuffled> alternative 5: <c> <b>",
+        "<shuffled> alternative 6: <a> <c>",
+        "<shuffled> alternative 7: <c> <a>",
+        "<shuffled> alternative 8: <a> <b>",
+        "<shuffled> alternative 9: <b> <a>",
+    ]
+    assert used(["5cab"]) == [
+        "<shuffled> alternative 3: <c> (<a> <b> | <b> <a>)",
+        "<shuffled> alternative 8: <a> <b>",
+    ]
 
 
 def test_children_that_fit_two_alternatives_count_for_the_first():
@@ -264,6 +278,14 @@ def test_a_leaf_that_two_terminals_accept_fits_either():
 def test_a_leaf_of_a_new_kind_is_fitted_after_others_have_been_seen():
     hits = alternatives(["8e", "8D", "8d"])  # one recorder for all three
     assert [hits[i] for i in hits if i.startswith("<overlap>")] == [2, 0, 1]
+
+
+def test_terminals_seen_to_accept_the_same_leaf_are_reported():
+    regexes = [Terminal.from_symbol('r"[a-m]"'), Terminal.from_symbol('r"[k-z]"')]
+    assert recorded("alternatives", ["ra", "rz"]).overlapping_terminals() == set()
+    assert recorded("alternatives", ["ra", "rk"]).overlapping_terminals() == {
+        frozenset(regexes)
+    }
 
 
 def test_check_rejects_children_that_do_not_fit_the_rule():

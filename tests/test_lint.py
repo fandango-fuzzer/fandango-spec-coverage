@@ -1,4 +1,5 @@
 import pytest
+from fandango.language.symbols.terminal import Terminal
 
 from fandango_coverage.lint import ambiguous_alternatives, lint_grammar
 from fandango_coverage.load import load_spec
@@ -43,8 +44,19 @@ def test_an_alternative_written_several_times_is_not_ambiguous_with_itself(ambig
     assert ambiguous("<weighted>") == []
 
 
-def test_orders_of_a_permutation_are_not_checked(ambiguous):
-    assert ambiguous("<shuffled>") == []
+def test_orders_of_a_permutation_are_checked_like_other_alternatives(ambiguous):
+    assert ambiguous("<shuffled>") == []  # the children tell every order apart
+    # <a> <b> may be an order of the permutation or the second alternative.
+    assert ambiguous("<mixed>") == ["(<a> <b> | <b> <a>)", "<a> <b>", "<a> <b>"]
+
+
+def test_two_regexes_are_ambiguous_once_they_are_known_to_overlap(grammar, ambiguous):
+    assert ambiguous("<regexes>") == []  # not decided from the spec alone
+    overlapping = [
+        frozenset([Terminal.from_symbol('r"[a-m]"'), Terminal.from_symbol('r"[k-z]"')])
+    ]
+    found = ambiguous_alternatives(grammar, overlapping)
+    assert [a for rule, a in found if rule == "<regexes>"] == ["r'[a-m]'", "r'[k-z]'"]
 
 
 def test_unreachable_rules_are_not_checked(ambiguous):
@@ -53,7 +65,7 @@ def test_unreachable_rules_are_not_checked(ambiguous):
 
 def test_lint_grammar_gives_one_warning_per_finding(grammar):
     warnings = lint_grammar(grammar)
-    assert len(warnings) == 11
+    assert len(warnings) == 14
     assert warnings[0] == (
         "<either>: the children of a node do not always tell whether the alternative "
         "<a>? <b> was used; give it a nonterminal of its own"

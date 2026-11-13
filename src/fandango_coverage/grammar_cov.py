@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterable, Sequence
+from itertools import combinations
 
 from fandango.language.grammar.grammar import Grammar
 from fandango.language.grammar.nodes.alternative import Alternative
@@ -109,11 +110,12 @@ def reachable_rules(grammar: Grammar) -> dict[Symbol, list[Symbol]]:
     return symbols
 
 
-def written_alternatives(rule: Node) -> list[list[Node]]:
+def rule_alternatives(rule: Node) -> list[list[Node]]:
     """The alternatives a rule gives a choice between, in spec order, each as the list of its copies.
 
     An alternative written several times in one alternation (to make it more
-    likely) is one alternative. The orders of a permutation are not alternatives.
+    likely) is one alternative. A permutation counts too: Fandango turns it into
+    nested alternations, one for each symbol that can come next.
     """
     found: list[list[Node]] = []
     seen: set[int] = set()  # a permutation uses its nodes in several places
@@ -123,7 +125,7 @@ def written_alternatives(rule: Node) -> list[list[Node]]:
         if id(node) in seen:
             continue
         seen.add(id(node))
-        if isinstance(node, Alternative) and not node.is_permutation:
+        if isinstance(node, Alternative):
             same: dict[str, list[Node]] = {}
             for alternative in node.alternatives:
                 same.setdefault(alternative.format_as_spec(), []).append(alternative)
@@ -167,6 +169,15 @@ class _Fit:
         items = zip(self._groups, match.groups(), strict=True)
         # A repeated alternative has a group per copy: count the item once.
         return list({id(i): i for i, text in items if text is not None}.values())
+
+    def overlapping(self) -> set[frozenset[Terminal]]:
+        """Pairs of terminals of the rule that have accepted the same leaf."""
+        return {
+            frozenset(pair)
+            for key in self._chars
+            if isinstance(key, tuple)
+            for pair in combinations(key, 2)
+        }
 
     def _char(self, symbol: Symbol) -> str:
         key: Symbol | tuple[Terminal, ...] = symbol
@@ -235,7 +246,7 @@ class GrammarRecorder:
                 "first_tree": None,
             }
             items: dict[int, AlternativeItem] = {}
-            for number, copies in enumerate(written_alternatives(rule), start=1):
+            for number, copies in enumerate(rule_alternatives(rule), start=1):
                 text = copies[0].format_as_spec()
                 item: AlternativeItem = {
                     "id": f"{name} alternative {number}: {text}",
@@ -318,6 +329,12 @@ class GrammarRecorder:
 
     def nonterminal_items(self) -> list[NonterminalItem]:
         return list(self._nonterminals.values())
+
+    def overlapping_terminals(self) -> set[frozenset[Terminal]]:
+        """Pairs of terminals of one rule that the trees showed to accept the same leaf."""
+        return set[frozenset[Terminal]]().union(
+            *(fit.overlapping() for fit in self._fits.values())
+        )
 
     def alternative_items(self) -> list[AlternativeItem]:
         return self._alternatives

@@ -6,6 +6,7 @@ both with and without it. This module needs only a grammar; it measures nothing.
 """
 
 from collections import defaultdict
+from collections.abc import Collection
 
 from fandango.language.grammar.grammar import Grammar
 from fandango.language.grammar.nodes.alternative import Alternative
@@ -21,32 +22,41 @@ from fandango_coverage.grammar_cov import (
     accepts,
     reachable_rules,
     repetition_bounds,
-    written_alternatives,
+    rule_alternatives,
 )
 
 
-def lint_grammar(grammar: Grammar) -> list[str]:
-    """One warning per problem found in the grammar; empty if there is none."""
+def lint_grammar(
+    grammar: Grammar, overlapping: Collection[frozenset[Symbol]] = ()
+) -> list[str]:
+    """One warning per problem found in the grammar; empty if there is none.
+
+    `overlapping` are pairs of terminals known to accept the same leaf.
+    """
     return [
         f"{rule}: the children of a node do not always tell whether the alternative "
         f"{alternative} was used; give it a nonterminal of its own"
-        for rule, alternative in ambiguous_alternatives(grammar)
+        for rule, alternative in ambiguous_alternatives(grammar, overlapping)
     ]
 
 
-def ambiguous_alternatives(grammar: Grammar) -> list[tuple[str, str]]:
+def ambiguous_alternatives(
+    grammar: Grammar, overlapping: Collection[frozenset[Symbol]] = ()
+) -> list[tuple[str, str]]:
     """(rule, alternative) for every ambiguous alternative of a rule reachable from <start>.
 
-    Two terminals count as accepting the same leaf if they are equal, or if one
-    is a regex that accepts the other, a literal. Two regexes that overlap are
-    not noticed.
+    Two terminals count as accepting the same leaf if they are equal, if one is
+    a regex that accepts the other, a literal, or if they are a pair in
+    `overlapping`. Whether two regexes overlap is not decided from the grammar:
+    pass the pairs that trees have shown to.
     """
     found: list[tuple[str, str]] = []
     reachable = reachable_rules(grammar)
     for nonterminal, rule in grammar.rules.items():
-        alternatives = written_alternatives(rule)
+        alternatives = rule_alternatives(rule)
         if nonterminal in reachable and alternatives:
-            automaton = _Automaton(rule, alternatives, reachable[nonterminal])
+            symbols = reachable[nonterminal]
+            automaton = _Automaton(rule, alternatives, symbols, overlapping)
             found.extend(
                 (nonterminal.format_as_spec(), copies[0].format_as_spec())
                 for number, copies in enumerate(alternatives)
@@ -55,9 +65,9 @@ def ambiguous_alternatives(grammar: Grammar) -> list[tuple[str, str]]:
     return found
 
 
-def _alike(a: Symbol, b: Symbol) -> bool:
+def _alike(a: Symbol, b: Symbol, overlapping: Collection[frozenset[Symbol]]) -> bool:
     """Whether one child can count as both `a` and `b`."""
-    if a == b:
+    if a == b or frozenset((a, b)) in overlapping:
         return True
     if not (isinstance(a, Terminal) and isinstance(b, Terminal)):
         return False
@@ -74,7 +84,11 @@ class _Automaton:
     """
 
     def __init__(
-        self, rule: Node, alternatives: list[list[Node]], symbols: list[Symbol]
+        self,
+        rule: Node,
+        alternatives: list[list[Node]],
+        symbols: list[Symbol],
+        overlapping: Collection[frozenset[Symbol]],
     ) -> None:
         self._number = {
             id(copy): number
@@ -86,7 +100,7 @@ class _Automaton:
         # symbol of a child -> the symbols it can also count as; None: no child left
         self._alike: dict[Symbol | None, list[Symbol | None]] = {None: [None]}
         for a in symbols:
-            self._alike[a] = [b for b in symbols if _alike(a, b)]
+            self._alike[a] = [b for b in symbols if _alike(a, b, overlapping)]
 
     def _state(self) -> int:
         self._moves.append([])
