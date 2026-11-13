@@ -3,14 +3,15 @@ import pickle
 from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.symbols.terminal import Terminal
 
-from fandango_coverage.grammar_cov import GrammarRecorder, accepts
+from fandango_coverage.grammar_cov import GrammarRecorder
+from fandango_coverage.lint import accepts, reachable_rules
 from fandango_coverage.load import load_spec
 from helpers import parsed, spec_path
 
 
 def recorded(name, inputs):
     grammar, _, trees = parsed(name, inputs)
-    recorder = GrammarRecorder(grammar)
+    recorder = GrammarRecorder(reachable_rules(grammar))
     for index, tree in enumerate(trees):
         assert recorder.record(tree, index) is None
     return recorder
@@ -21,7 +22,7 @@ def ids(items):
 
 
 def test_items_for_alternatives_options_and_stars():
-    assert ids(recorded("list", []).symbol_count_items()) == [
+    assert ids(recorded("list", []).items()["symbol_counts"]) == [
         "<list> -> <value>: absent",
         "<list> -> <value>: once",
         "<list> -> <value>: many",
@@ -47,7 +48,7 @@ def test_items_for_alternatives_options_and_stars():
 
 def test_items_for_bounded_repetitions():
     # <b>{2,3} and <d>{2} are always "many": no choice, no item.
-    assert ids(recorded("reps", []).symbol_count_items()) == [
+    assert ids(recorded("reps", []).items()["symbol_counts"]) == [
         "<start> -> <a>: once",
         "<start> -> <a>: many",
         "<start> -> <c>: absent",
@@ -60,7 +61,7 @@ def test_items_for_bounded_repetitions():
 
 
 def test_items_for_computed_repetition_get_all_buckets():
-    assert ids(recorded("count", []).symbol_count_items())[:3] == [
+    assert ids(recorded("count", []).items()["symbol_counts"])[:3] == [
         "<start> -> <x>: absent",
         "<start> -> <x>: once",
         "<start> -> <x>: many",
@@ -68,7 +69,7 @@ def test_items_for_computed_repetition_get_all_buckets():
 
 
 def test_item_fields():
-    item = recorded("list", []).symbol_count_items()[3]
+    item = recorded("list", []).items()["symbol_counts"][3]
     assert item == {
         "id": "<list> -> ',': absent",
         "rule": "<list>",
@@ -81,7 +82,7 @@ def test_item_fields():
 
 def test_symbol_counting():
     items = {
-        i["id"]: i for i in recorded("list", ["[1]", "[1,2]"]).symbol_count_items()
+        i["id"]: i for i in recorded("list", ["[1]", "[1,2]"]).items()["symbol_counts"]
     }
     assert sorted(i for i, item in items.items() if item["hits"]) == sorted(
         [
@@ -111,12 +112,12 @@ def test_symbol_counting():
 
 def test_a_leaf_counts_for_every_terminal_that_accepts_it():
     # 'd' is accepted by both r'[dD]' and 'd'; 'D' only by the regex.
-    items = recorded("reps", ["abbdd", "aabbbcdD"]).symbol_count_items()
+    items = recorded("reps", ["abbdd", "aabbbcdD"]).items()["symbol_counts"]
     assert [i["id"] for i in items if not i["hits"]] == ["<d> -> r'[dD]': absent"]
 
 
 def test_nonterminal_items_are_the_reachable_ones_in_spec_order():
-    items = recorded("list", ["[1]", "[1,2]"]).nonterminal_items()
+    items = recorded("list", ["[1]", "[1,2]"]).items()["nonterminals"]
     assert items == [
         {"id": "<start>", "hits": 2, "first_tree": 0},
         {"id": "<list>", "hits": 2, "first_tree": 0},
@@ -140,20 +141,16 @@ def test_accepts_uses_full_match():
 
 def rejected(grammar, tree):
     """Why the tree does not fit the grammar; nothing of it may have been counted."""
-    recorder = GrammarRecorder(grammar)
+    recorder = GrammarRecorder(reachable_rules(grammar))
     reason = recorder.record(tree, 0)
-    items = (
-        recorder.nonterminal_items()
-        + recorder.alternative_items()
-        + recorder.symbol_count_items()
-    )
-    assert not any(item["hits"] for item in items)
+    for items in recorder.items().values():
+        assert not any(item["hits"] for item in items)
     return reason
 
 
 def test_record_accepts_a_fitting_tree():
     grammar, _, (tree,) = parsed("list", ["[1,[2]]"])
-    assert GrammarRecorder(grammar).record(tree, 0) is None
+    assert GrammarRecorder(reachable_rules(grammar)).record(tree, 0) is None
 
 
 def test_record_rejects_wrong_root():
@@ -187,9 +184,16 @@ def test_record_rejects_children_in_a_number_the_rule_does_not_allow():
     assert rejected(grammar, tree) == "<start> has children that do not fit its rule"
 
 
+def test_children_that_do_not_fit_are_rejected_without_trying_every_way():
+    # Tried one way after the other, there are more ways than time to read these.
+    grammar, _, (tree,) = parsed("nested", ["a" * 60 + "b"])
+    tree.set_children(tree.children[:-1])  # without the <b>
+    assert rejected(grammar, tree) == "<start> has children that do not fit its rule"
+
+
 def alternatives(inputs):
     """The hits of every alternative item of the `alternatives` spec, by id."""
-    items = recorded("alternatives", inputs).alternative_items()
+    items = recorded("alternatives", inputs).items()["alternatives"]
     return {item["id"]: item["hits"] for item in items}
 
 
@@ -200,7 +204,7 @@ def used(inputs):
 
 
 def test_alternative_items():
-    assert recorded("list", []).alternative_items() == [
+    assert recorded("list", []).items()["alternatives"] == [
         {
             "id": f"{rule} alternative {number}: {text}",
             "rule": rule,
@@ -252,7 +256,7 @@ def test_alternatives_inside_a_repetition_count_once_per_node():
 
 
 def test_alternative_hits_and_first_tree():
-    items = recorded("alternatives", ["1ba", "1ab", "1ab"]).alternative_items()
+    items = recorded("alternatives", ["1ba", "1ab", "1ab"]).items()["alternatives"]
     item = next(i for i in items if i["id"] == "<order> alternative 1: <a> <b>")
     assert (item["hits"], item["first_tree"]) == (2, 1)
 
@@ -298,14 +302,6 @@ def test_a_leaf_that_two_terminals_accept_fits_either():
 def test_a_leaf_of_a_new_kind_is_fitted_after_others_have_been_seen():
     hits = alternatives(["8e", "8D", "8d"])  # one recorder for all three
     assert [hits[i] for i in hits if i.startswith("<overlap>")] == [2, 0, 1]
-
-
-def test_terminals_seen_to_accept_the_same_leaf_are_reported():
-    regexes = [Terminal.from_symbol('r"[a-m]"'), Terminal.from_symbol('r"[k-z]"')]
-    assert recorded("alternatives", ["ra", "rz"]).overlapping_terminals() == set()
-    assert recorded("alternatives", ["ra", "rk"]).overlapping_terminals() == {
-        frozenset(regexes)
-    }
 
 
 def test_record_rejects_children_that_do_not_fit_the_rule():

@@ -12,7 +12,7 @@ fandango-coverage = "fandango_coverage.cli:main"
 dev = ["pytest>=8", "mypy>=1.16", "beartype>=0.21.0,!=0.22.6,!=0.22.7", "ruff>=0.14"]
 
 [tool.uv.sources]
-fandango-fuzzer = { git = "https://github.com/fandango-fuzzer/fandango", branch = "main" }
+fandango-fuzzer = { git = "https://github.com/fandango-fuzzer/fandango", branch = "feat/traceable-alternatives" }
 
 [build-system]
 requires = ["hatchling"]

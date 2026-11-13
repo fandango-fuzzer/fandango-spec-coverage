@@ -13,7 +13,7 @@ def run(name, inputs):
             for constraint in constraints:
                 constraint.fitness(tree)
             helpers.next_tree()
-        return helpers.finish()
+        return tuple(helpers.finish().values())
 
 
 def rows(items):
@@ -95,6 +95,21 @@ def test_code_inside_exec_is_measured():
         ("small", 0),
     ]
     assert lines[-1]["id"] == "small:5: return False"
+
+
+def test_code_that_is_executed_again_is_the_same_code():
+    lines, _ = run("execcall", ["1", "2", "3"])  # small() runs exec() for each
+    assert rows(lines) == {
+        "<module>:1: def small(x):": (1, 0),
+        "small:2: exec('y = 1')": (3, 0),
+        "small:3: return True": (3, 0),
+        "<module>:1: y = 1": (3, 0),
+    }
+
+
+def test_without_a_tree_nothing_is_covered():
+    lines, branches = run("constraints", [])
+    assert set(rows(lines).values()) | set(rows(branches).values()) == {(0, None)}
 
 
 def test_spec_without_code():

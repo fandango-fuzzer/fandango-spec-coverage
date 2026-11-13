@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from types import CodeType
 from typing import Self, TypedDict
@@ -15,7 +15,7 @@ from coverage.exceptions import NoDataError
 from coverage.python import PythonFileReporter
 from fandango.language.parse.spec import FandangoSpec
 
-from fandango_coverage.result import HelperBranchItem, HelperLineItem
+from fandango_coverage.result import HelperBranchItem, HelperLineItem, Item
 
 
 class _Region(TypedDict):
@@ -40,7 +40,7 @@ class HelperCoverage:
     def __enter__(self) -> Self:
         self._tmp = tempfile.TemporaryDirectory()
         self._dir = os.path.realpath(self._tmp.name)
-        self._exec_count = 0
+        self._execs: dict[str, str] = {}  # exec'd source -> its file
         self._tree = 0  # the tree that the code now running counts for
         self._original = FandangoSpec.run_code
         FandangoSpec.run_code = self._patched_run_code(self._original)  # type: ignore[method-assign]
@@ -97,10 +97,10 @@ class HelperCoverage:
         Unlike exec(), a call without namespaces always runs in the spec's globals.
         """
         if isinstance(source, str):
-            self._exec_count += 1
-            source = compile(
-                source, self._write(f"spec_exec_{self._exec_count}.py", source), "exec"
-            )
+            if source not in self._execs:
+                name = f"spec_exec_{len(self._execs) + 1}.py"
+                self._execs[source] = self._write(name, source)
+            source = compile(source, self._execs[source], "exec")
         builtins.exec(source, spec_globals if globals is None else globals, locals)
 
     def next_tree(self) -> None:
@@ -108,8 +108,9 @@ class HelperCoverage:
         self._tree += 1
         self._coverage.switch_context(str(self._tree))
 
-    def finish(self) -> tuple[list[HelperLineItem], list[HelperBranchItem]]:
-        """Stop measuring; return an item for every line and for every branch of the code."""
+    def finish(self) -> dict[str, Sequence[Item]]:
+        """Stop measuring; return an item for every line and for every branch of the code,
+        under the names of these kinds in the result."""
         self._coverage.stop()
         report_path = os.path.join(self._dir, "coverage.json")
         files: dict[str, _FileReport] = {}
@@ -132,7 +133,7 @@ class HelperCoverage:
             first: dict[int | tuple[int, int], int] = {}
             # The report numbers a statement of several lines by its first, the data by each.
             reporter = PythonFileReporter(path, self._coverage)
-            for tree in range(self._tree + 1):
+            for tree in range(self._tree):  # without a tree, nothing is covered
                 data.set_query_context(str(tree))
                 ran: list[int | tuple[int, int]] = [
                     *reporter.translate_lines(data.lines(path) or ()),
@@ -177,4 +178,4 @@ class HelperCoverage:
                             "first_tree": first.get((line, to)),
                         }
                     )
-        return lines, branches
+        return {"helper_lines": lines, "helper_branches": branches}

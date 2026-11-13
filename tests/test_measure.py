@@ -103,6 +103,9 @@ def test_empty_directory(tmp_path):
     assert result["trees"] == {"total": 0, "used": 0, "skipped": [], "failed": []}
     assert result["growth"] == []
     assert result["summary"]["symbol_counts"] == {"covered": 0, "total": 17}
+    # Loading the spec runs its "def", but without a tree nothing counts as covered.
+    assert result["summary"]["helper_lines"] == {"covered": 0, "total": 4}
+    assert {line["first_tree"] for line in result["helper_lines"]} == {None}
 
 
 def test_bad_inputs(tmp_path):

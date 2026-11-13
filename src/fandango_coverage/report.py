@@ -1,6 +1,9 @@
 """Plain-text rendering of a measure() result."""
 
-from fandango_coverage.result import Result
+from collections.abc import Mapping, Sequence
+from typing import cast
+
+from fandango_coverage.result import Item, Result
 
 
 def _ratio(covered: int, total: int) -> str:
@@ -28,18 +31,18 @@ def render_text(result: Result) -> str:
         if entries:
             lines.extend(["", heading, *entries])
 
-    section(
-        "Uncovered nonterminals:",
-        [f"  {n['id']}" for n in result["nonterminals"] if not n["hits"]],
-    )
-    section(
-        "Uncovered alternatives:",
-        [f"  {a['id']}" for a in result["alternatives"] if not a["hits"]],
-    )
-    section(
-        "Uncovered symbol counts:",
-        [f"  {s['id']}" for s in result["symbol_counts"] if not s["hits"]],
-    )
+    uncovered = {
+        "nonterminals": "Uncovered nonterminals:",
+        "alternatives": "Uncovered alternatives:",
+        "symbol_counts": "Uncovered symbol counts:",
+        "helper_lines": "Uncovered helper lines:",
+        "helper_branches": "Uncovered helper branches:",
+    }
+    items = cast(Mapping[str, Sequence[Item]], result)
+    for kind, heading in uncovered.items():
+        section(
+            heading, [f"  {item['id']}" for item in items[kind] if not item["hits"]]
+        )
     section(
         "Constraints not fully covered:",
         [
@@ -47,14 +50,6 @@ def render_text(result: Result) -> str:
             for c in result["constraints"]
             if c["state"] != "both"
         ],
-    )
-    section(
-        "Uncovered helper lines:",
-        [f"  {line['id']}" for line in result["helper_lines"] if not line["hits"]],
-    )
-    section(
-        "Uncovered helper branches:",
-        [f"  {b['id']}" for b in result["helper_branches"] if not b["hits"]],
     )
     section(
         "Skipped trees:", [f"  {t['tree']}: {t['reason']}" for t in trees["skipped"]]

@@ -13,8 +13,10 @@ uv sync
 ```
 
 - A Fandango dependency compiles C, so a C compiler is needed.
-- Fandango is installed from the `main` branch on GitHub, unpinned:
-  `--format=pickle` is not in a PyPI release yet.
+- Fandango is installed from the `feat/traceable-alternatives` branch on
+  GitHub, unpinned: `--format=pickle` is not in a PyPI release yet, and node
+  ids that depend only on a spec's contents (not on how its file is named)
+  are not in `main` yet.
 - Whatever your spec imports must be installed in the same environment.
 
 ## Usage
@@ -153,15 +155,12 @@ longer fit the new one, and a constraint that selects direct children
 The check needs only a grammar and can be used on its own:
 
 ```python
-from fandango_coverage.lint import lint_grammar
+from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import load_spec
 
 grammar, _ = load_spec("spec.fan")
-print("\n".join(lint_grammar(grammar)))
+print("\n".join(lint(reachable_rules(grammar))))
 ```
-
-Pairs of terminals known to accept the same value can be passed as a second
-argument.
 
 ## Limitations
 

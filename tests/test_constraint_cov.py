@@ -1,5 +1,6 @@
 from fandango_coverage.constraint_cov import ConstraintRecorder
-from helpers import parsed
+from fandango_coverage.load import load_spec
+from helpers import parsed, spec_path
 
 
 def recorded(name, inputs):
@@ -73,6 +74,17 @@ def test_same_tree_twice_is_counted_twice():
 
 def test_repetition_bounds_constraint():
     assert rows(recorded("count", ["2xx"])) == [
+        ("constraint 1", "repetition", 1, 0, 0, "only-true")
+    ]
+
+
+def test_repetition_bounds_do_not_depend_on_where_the_spec_is(tmp_path):
+    _, _, (tree,) = parsed("count", ["2xx"])
+    (tmp_path / "elsewhere.fan").write_text(spec_path("count").read_text())
+    _, constraints = load_spec(tmp_path / "elsewhere.fan")
+    recorder = ConstraintRecorder(constraints)
+    recorder.record(tree, 0)
+    assert rows(recorder.items()) == [
         ("constraint 1", "repetition", 1, 0, 0, "only-true")
     ]
 

@@ -1,17 +1,18 @@
 """Coverage of a Fandango spec by a set of pickled derivation trees."""
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from itertools import accumulate
 from pathlib import Path
+from typing import cast
 
 from fandango_coverage.constraint_cov import ConstraintRecorder
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
-from fandango_coverage.lint import lint_grammar
+from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
-from fandango_coverage.result import ConstraintItem, Count, Item, Result, TreeNote
+from fandango_coverage.result import ConstraintItem, Result, TreeNote
 
 __all__ = ["Result", "SpecError", "measure", "render_text"]
 
@@ -34,10 +35,11 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
     with HelperCoverage() as helpers:
         grammar, constraints = load_spec(spec_path)
         try:
-            grammar_recorder = GrammarRecorder(grammar)
+            rules = reachable_rules(grammar)
             constraint_recorder = ConstraintRecorder(constraints)
         except NotImplementedError as exc:
             raise SpecError(f"{spec_path}: {exc}") from exc
+        grammar_recorder = GrammarRecorder(rules)
         for tree_id, tree in iter_trees(tree_dir):
             total += 1
             index = len(used)
@@ -55,33 +57,36 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
                     failed.append({"tree": tree_id, "reason": reason})
                 helpers.next_tree()
 
-        helper_lines, helper_branches = helpers.finish()
+        # The items of each kind, under the name of the kind in the result
+        items = {**grammar_recorder.items(), **helpers.finish()}
 
     # After the trees: whether two regexes accept the same leaf only they show.
-    for warning in lint_grammar(grammar, grammar_recorder.overlapping_terminals()):
+    for warning in lint(rules):
         log.warning("%s: %s", spec_path, warning)
 
-    nonterminals = grammar_recorder.nonterminal_items()
-    alternatives = grammar_recorder.alternative_items()
-    symbol_counts = grammar_recorder.symbol_count_items()
     constraint_items = constraint_recorder.items()
-
     n = len(used)
-    nonterminal_curve = _cumulative((item["first_tree"] for item in nonterminals), n)
-    alternative_curve = _cumulative((item["first_tree"] for item in alternatives), n)
-    symbol_curve = _cumulative((item["first_tree"] for item in symbol_counts), n)
-    exercised_curve = _cumulative(map(_first_exercised, constraint_items), n)
-    covered_curve = _cumulative(map(_first_fully_covered, constraint_items), n)
-    line_curve = _cumulative((item["first_tree"] for item in helper_lines), n)
-    branch_curve = _cumulative((item["first_tree"] for item in helper_branches), n)
-
-    return {
+    curves = {
+        kind: _cumulative((item["first_tree"] for item in of_kind), n)
+        for kind, of_kind in items.items()
+    }
+    curves["constraints_exercised"] = _cumulative(
+        map(_first_exercised, constraint_items), n
+    )
+    curves["constraints_fully_covered"] = _cumulative(
+        map(_first_fully_covered, constraint_items), n
+    )
+    result = {
         "spec": str(spec_path),
         "trees": {"total": total, "used": n, "skipped": skipped, "failed": failed},
         "summary": {
-            "nonterminals": _covered(nonterminals),
-            "alternatives": _covered(alternatives),
-            "symbol_counts": _covered(symbol_counts),
+            **{
+                kind: {
+                    "covered": sum(1 for item in of_kind if item["hits"]),
+                    "total": len(of_kind),
+                }
+                for kind, of_kind in items.items()
+            },
             "constraints": {
                 "exercised": sum(1 for c in constraint_items if c["state"] != "never"),
                 "fully_covered": sum(
@@ -89,33 +94,15 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
                 ),
                 "total": len(constraint_items),
             },
-            "helper_lines": _covered(helper_lines),
-            "helper_branches": _covered(helper_branches),
         },
-        "nonterminals": nonterminals,
-        "alternatives": alternatives,
-        "symbol_counts": symbol_counts,
+        **items,
         "constraints": constraint_items,
-        "helper_lines": helper_lines,
-        "helper_branches": helper_branches,
         "growth": [
-            {
-                "tree": tree_id,
-                "nonterminals": nonterminal_curve[i],
-                "alternatives": alternative_curve[i],
-                "symbol_counts": symbol_curve[i],
-                "constraints_exercised": exercised_curve[i],
-                "constraints_fully_covered": covered_curve[i],
-                "helper_lines": line_curve[i],
-                "helper_branches": branch_curve[i],
-            }
+            {"tree": tree_id, **{name: curve[i] for name, curve in curves.items()}}
             for i, tree_id in enumerate(used)
         ],
     }
-
-
-def _covered(items: Sequence[Item]) -> Count:
-    return {"covered": sum(1 for item in items if item["hits"]), "total": len(items)}
+    return cast(Result, result)  # Result spells out the kinds of items
 
 
 def _first_exercised(item: ConstraintItem) -> int | None:
@@ -140,6 +127,6 @@ def _cumulative(first_indices: Iterable[int | None], n: int) -> list[int]:
     """For each i in range(n): how many of the indices are set and <= i."""
     new = [0] * n
     for first in first_indices:
-        if first is not None and n:  # without trees, loading the spec still covers
+        if first is not None:
             new[first] += 1
     return list(accumulate(new))

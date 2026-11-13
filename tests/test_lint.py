@@ -1,20 +1,27 @@
 import pytest
-from fandango.language.symbols.terminal import Terminal
+from fandango.language.symbols.non_terminal import NonTerminal
 
-from fandango_coverage.lint import ambiguous_alternatives, lint_grammar
+from fandango_coverage.grammar_cov import GrammarRecorder
+from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import load_spec
-from helpers import spec_path
+from helpers import parsed, spec_path
+
+
+def ambiguous_alternatives(rules):
+    """A function that gives the ambiguous alternatives of a rule."""
+
+    def of_rule(name):
+        rule = rules[NonTerminal(name)]
+        return [rule.alternatives[n][0].format_as_spec() for n in rule.ambiguous()]
+
+    return of_rule
 
 
 @pytest.fixture(scope="module")
-def grammar():
-    return load_spec(spec_path("alternatives"))[0]
-
-
-@pytest.fixture(scope="module")
-def ambiguous(grammar):
-    found = ambiguous_alternatives(grammar)
-    return lambda rule: [alternative for name, alternative in found if name == rule]
+def ambiguous():
+    return ambiguous_alternatives(
+        reachable_rules(load_spec(spec_path("alternatives"))[0])
+    )
 
 
 def test_alternatives_the_children_tell_apart_are_fine(ambiguous):
@@ -50,21 +57,27 @@ def test_orders_of_a_permutation_are_checked_like_other_alternatives(ambiguous):
     assert ambiguous("<mixed>") == ["(<a> <b> | <b> <a>)", "<a> <b>", "<a> <b>"]
 
 
-def test_two_regexes_are_ambiguous_once_they_are_known_to_overlap(grammar, ambiguous):
+def test_two_regexes_are_ambiguous_once_a_tree_shows_that_they_overlap(ambiguous):
     assert ambiguous("<regexes>") == []  # not decided from the spec alone
-    overlapping = [
-        frozenset([Terminal.from_symbol('r"[a-m]"'), Terminal.from_symbol('r"[k-z]"')])
-    ]
-    found = ambiguous_alternatives(grammar, overlapping)
-    assert [a for rule, a in found if rule == "<regexes>"] == ["r'[a-m]'", "r'[k-z]'"]
+    for words, expected in (
+        (["ra", "rz"], []),
+        (["ra", "rk"], ["r'[a-m]'", "r'[k-z]'"]),
+    ):
+        grammar, _, trees = parsed("alternatives", words)  # both accept "k"
+        rules = reachable_rules(grammar)
+        recorder = GrammarRecorder(rules)
+        for tree in trees:
+            assert recorder.record(tree, 0) is None
+        assert ambiguous_alternatives(rules)("<regexes>") == expected
 
 
-def test_unreachable_rules_are_not_checked(ambiguous):
-    assert ambiguous("<unused>") == []
+def test_unreachable_rules_are_not_rules(ambiguous):
+    with pytest.raises(KeyError):
+        ambiguous("<unused>")
 
 
-def test_lint_grammar_gives_one_warning_per_finding(grammar):
-    warnings = lint_grammar(grammar)
+def test_lint_gives_one_warning_per_finding():
+    warnings = lint(reachable_rules(load_spec(spec_path("alternatives"))[0]))
     assert len(warnings) == 14
     assert warnings[0] == (
         "<either>: the children of a node do not always tell whether the alternative "
@@ -72,5 +85,5 @@ def test_lint_grammar_gives_one_warning_per_finding(grammar):
     )
 
 
-def test_lint_grammar_of_a_clean_spec():
-    assert lint_grammar(load_spec(spec_path("list"))[0]) == []
+def test_lint_of_a_clean_spec():
+    assert lint(reachable_rules(load_spec(spec_path("list"))[0])) == []

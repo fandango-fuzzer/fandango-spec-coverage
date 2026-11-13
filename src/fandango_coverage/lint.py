@@ -1,12 +1,14 @@
-"""Find alternatives whose use a derivation tree cannot always tell.
+"""The rules of a grammar as automata that read the children of a node.
 
 A tree stores the children of every node, not the alternatives that produced
-them. An alternative is ambiguous if some sequence of children fits its rule
-both with and without it. This module needs only a grammar; it measures nothing.
+them. The automaton of a rule tells whether a sequence of children fits the
+rule, and which alternatives produced it. An alternative is ambiguous if some
+sequence of children fits its rule both with and without it: `lint` warns
+about those.
 """
 
-from collections import defaultdict
-from collections.abc import Collection
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 
 from fandango.language.grammar.grammar import Grammar
 from fandango.language.grammar.nodes.alternative import Alternative
@@ -15,92 +17,82 @@ from fandango.language.grammar.nodes.node import Node
 from fandango.language.grammar.nodes.non_terminal import NonTerminalNode
 from fandango.language.grammar.nodes.repetition import Repetition
 from fandango.language.grammar.nodes.terminal import TerminalNode
+from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.symbols.symbol import Symbol
-from fandango.language.symbols.terminal import Terminal
+from fandango.language.symbols.terminal import Terminal, _compile
+from fandango.language.tree_value import TreeValueType
 
-from fandango_coverage.grammar_cov import (
-    accepts,
-    reachable_rules,
-    repetition_bounds,
-    rule_alternatives,
-)
+Run = tuple[int, frozenset[int]]  # a state, and the alternatives entered on the way
 
 
-def lint_grammar(
-    grammar: Grammar, overlapping: Collection[frozenset[Symbol]] = ()
-) -> list[str]:
-    """One warning per problem found in the grammar; empty if there is none.
+def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
+    """Whether a grammar terminal (literal or regex) accepts the whole value of a tree leaf."""
+    rule_value, leaf_value = rule_terminal.value(), leaf_terminal.value()
+    bits = TreeValueType.TRAILING_BITS_ONLY
+    if rule_value.is_type(bits) or leaf_value.is_type(bits):
+        return (
+            rule_value.is_type(bits)
+            and leaf_value.is_type(bits)
+            and rule_value.to_int() == leaf_value.to_int()
+        )
+    word = (
+        leaf_value.to_string()
+        if leaf_value.is_type(TreeValueType.STRING)
+        else leaf_value.to_bytes()
+    )
+    pattern, word = rule_terminal._align_type(word)
+    if rule_terminal.is_regex:
+        return _compile(pattern).fullmatch(word) is not None
+    return pattern == word
 
-    `overlapping` are pairs of terminals known to accept the same leaf.
+
+def rule_alternatives(rule: Node) -> list[list[Node]]:
+    """The alternatives a rule gives a choice between, in spec order, each as the list of its copies.
+
+    An alternative written several times in one alternation (to make it more
+    likely) is one alternative. A permutation counts too: Fandango turns it into
+    nested alternations, one for each symbol that can come next.
     """
-    return [
-        f"{rule}: the children of a node do not always tell whether the alternative "
-        f"{alternative} was used; give it a nonterminal of its own"
-        for rule, alternative in ambiguous_alternatives(grammar, overlapping)
-    ]
-
-
-def ambiguous_alternatives(
-    grammar: Grammar, overlapping: Collection[frozenset[Symbol]] = ()
-) -> list[tuple[str, str]]:
-    """(rule, alternative) for every ambiguous alternative of a rule reachable from <start>.
-
-    Two terminals count as accepting the same leaf if they are equal, if one is
-    a regex that accepts the other, a literal, or if they are a pair in
-    `overlapping`. Whether two regexes overlap is not decided from the grammar:
-    pass the pairs that trees have shown to.
-    """
-    found: list[tuple[str, str]] = []
-    reachable = reachable_rules(grammar)
-    for nonterminal, rule in grammar.rules.items():
-        alternatives = rule_alternatives(rule)
-        if nonterminal in reachable and alternatives:
-            symbols = reachable[nonterminal]
-            automaton = _Automaton(rule, alternatives, symbols, overlapping)
-            found.extend(
-                (nonterminal.format_as_spec(), copies[0].format_as_spec())
-                for number, copies in enumerate(alternatives)
-                if automaton.ambiguous(number)
-            )
+    found: list[list[Node]] = []
+    seen: set[int] = set()  # a permutation uses its nodes in several places
+    todo = [rule]
+    while todo:
+        node = todo.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, Alternative):
+            same: dict[str, list[Node]] = {}
+            for alternative in node.alternatives:
+                same.setdefault(alternative.format_as_spec(), []).append(alternative)
+            if len(same) > 1:
+                found.extend(same.values())
+        todo.extend(reversed(node.children()))
     return found
 
 
-def _alike(a: Symbol, b: Symbol, overlapping: Collection[frozenset[Symbol]]) -> bool:
-    """Whether one child can count as both `a` and `b`."""
-    if a == b or frozenset((a, b)) in overlapping:
-        return True
-    if not (isinstance(a, Terminal) and isinstance(b, Terminal)):
-        return False
-    return (a.is_regex and not b.is_regex and accepts(a, b)) or (
-        b.is_regex and not a.is_regex and accepts(b, a)
-    )
-
-
-class _Automaton:
-    """A rule as a nondeterministic automaton that reads the children of a node.
+class Rule:
+    """The rule of a nonterminal, as a nondeterministic automaton that reads the children of a node.
 
     States are numbers; 0 is the start. A move carries the symbol of the child
-    it reads, the number of the alternative it enters, or None if it does neither.
+    it reads, the number of the alternative it enters, or None if it does
+    neither. The moves of a state are in order of preference: an earlier
+    alternative before a later one, one more round of a repetition before none.
     """
 
-    def __init__(
-        self,
-        rule: Node,
-        alternatives: list[list[Node]],
-        symbols: list[Symbol],
-        overlapping: Collection[frozenset[Symbol]],
-    ) -> None:
+    def __init__(self, rule: Node, symbols: list[Symbol]) -> None:
+        self.symbols = symbols  # distinct, in order of first appearance
+        self.alternatives = rule_alternatives(rule)
         self._number = {
             id(copy): number
-            for number, copies in enumerate(alternatives)
+            for number, copies in enumerate(self.alternatives)
             for copy in copies
         }
+        self._terminals = [s for s in symbols if isinstance(s, Terminal)]
         self._moves: list[list[tuple[Symbol | int | None, int]]] = [[]]
         self._end = self._build(rule, 0)
-        # symbol of a child -> the symbols it can also count as; None: no child left
-        self._alike: dict[Symbol | None, list[Symbol | None]] = {None: [None]}
-        for a in symbols:
-            self._alike[a] = [b for b in symbols if _alike(a, b, overlapping)]
+        # The symbols that one child was found to count as. A literal is such a child.
+        self._kinds = {self._kind(t) for t in self._terminals if not t.is_regex}
 
     def _state(self) -> int:
         self._moves.append([])
@@ -123,19 +115,103 @@ class _Automaton:
             for part in node.nodes:
                 start = self._build(part, start)
             return start
-        if isinstance(node, Repetition):
-            low, high = repetition_bounds(node)
+        if isinstance(node, Repetition):  # also Star, Plus, Option
+            # Computed bounds count as any number of rounds.
+            computed = node.bounds_constraint is not None
+            low, high = (0, None) if computed else (node.min, node.internal_max)
             for _ in range(low):
                 start = self._build(node.node, start)
             end = self._state()
-            self._moves[start].append((None, end))
             if high is None:  # any number of further rounds
                 self._moves[self._build(node.node, start)].append((None, start))
             for _ in range(0 if high is None else high - low):
-                start = self._build(node.node, start)
+                after = self._build(node.node, start)
                 self._moves[start].append((None, end))
+                start = after
+            self._moves[start].append((None, end))
             return end
         raise NotImplementedError(f"unsupported grammar node: {type(node).__name__}")
+
+    def counts(self, symbol: Symbol) -> set[int]:
+        """How many `symbol` the rule can give one node: a subset of {0, 1, 2}, 2 = two or more."""
+        seen = {(0, 0)}  # state, capped count
+        todo = list(seen)
+        while todo:
+            state, count = todo.pop()
+            for label, target in self._moves[state]:
+                reached = (target, min(count + (label == symbol), 2))
+                if reached not in seen:
+                    seen.add(reached)
+                    todo.append(reached)
+        return {count for state, count in seen if state == self._end}
+
+    def _kind(self, symbol: Symbol) -> tuple[Symbol, ...]:
+        """The symbols of the rule that a child of `symbol` counts as."""
+        if isinstance(symbol, Terminal):
+            return tuple(t for t in self._terminals if accepts(t, symbol))
+        return (symbol,)
+
+    def _free(self, runs: Iterable[Run]) -> dict[int, frozenset[int]]:
+        """The runs after any moves that read no child, in order of preference.
+
+        Of the runs that reach a state, only the preferred one is kept.
+        """
+        found: dict[int, frozenset[int]] = {}
+        todo = list(runs)[::-1]
+        while todo:
+            state, entered = todo.pop()
+            if state in found:
+                continue
+            found[state] = entered
+            for label, target in reversed(self._moves[state]):
+                if label is None:
+                    todo.append((target, entered))
+                elif isinstance(label, int):
+                    todo.append((target, entered | {label}))
+        return found
+
+    def read(
+        self, children: Sequence[Symbol]
+    ) -> tuple[frozenset[int], Counter[Symbol]] | None:
+        """How the rule produced children of these symbols, or None if it cannot.
+
+        Returns the numbers of the alternatives used, and how many children count
+        as each symbol. If the children fit in several ways, the preferred one counts.
+        """
+        kinds = [self._kind(child) for child in children]
+        self._kinds.update(kinds)
+        runs = self._free([(0, frozenset())])
+        for kind in kinds:
+            runs = self._free(
+                (target, entered)
+                for state, entered in runs.items()
+                for label, target in self._moves[state]
+                if label in kind
+            )
+        if self._end not in runs:
+            return None
+        return runs[self._end], Counter(symbol for kind in kinds for symbol in kind)
+
+    def ambiguous(self) -> list[int]:
+        """The numbers of the alternatives that some children fit the rule both with and without.
+
+        Two terminals can read the same child if they have been found to: a
+        literal that a regex accepts, or a leaf of a tree that was read. Whether
+        two regexes overlap is not decided from the grammar.
+        """
+        # symbol of a child -> the symbols it can also count as; None: no child left
+        alike: dict[Symbol | None, list[Symbol | None]] = {None: [None]}
+        for a in self.symbols:
+            alike[a] = [
+                b
+                for b in self.symbols
+                if a == b or any(a in kind and b in kind for kind in self._kinds)
+            ]
+        return [
+            number
+            for number in range(len(self.alternatives))
+            if self._ambiguous(number, alike)
+        ]
 
     def _steps(
         self, state: int, alternative: int
@@ -158,12 +234,11 @@ class _Automaton:
                     todo.append(free)
         return steps
 
-    def ambiguous(self, alternative: int) -> bool:
-        """Whether some children fit the rule both with and without `alternative`.
-
-        Two runs of the automaton read the same children; the first must enter
-        the alternative and the second must not.
-        """
+    def _ambiguous(
+        self, alternative: int, alike: Mapping[Symbol | None, list[Symbol | None]]
+    ) -> bool:
+        """Two runs read the same children; the first must enter the alternative
+        and the second must not."""
         steps = {}
         seen = {(0, 0, False)}  # state of each run, whether the first has entered
         todo = list(seen)
@@ -174,7 +249,7 @@ class _Automaton:
                     steps[state] = self._steps(state, alternative)
             for symbol, nexts in steps[first].items():
                 for enters, first_next in nexts:
-                    for other in self._alike[symbol]:
+                    for other in alike[symbol]:
                         for avoided, second_next in steps[second].get(other, ()):
                             if avoided:
                                 continue  # the second run would enter the alternative
@@ -185,3 +260,43 @@ class _Automaton:
                                 seen.add(both)
                                 todo.append(both)
         return False
+
+
+def reachable_rules(grammar: Grammar) -> dict[Symbol, Rule]:
+    """The rule of every nonterminal reachable from <start>, in the order of the spec."""
+    symbols: dict[Symbol, list[Symbol]] = {}  # nonterminal -> symbols of its rule
+    todo: list[Symbol] = [NonTerminal("<start>")]
+    while todo:
+        symbol = todo.pop()
+        if (
+            isinstance(symbol, NonTerminal)
+            and symbol in grammar.rules
+            and symbol not in symbols
+        ):
+            nodes = NonTerminalNode(symbol, grammar.grammar_settings).descendents(
+                grammar, filter_controlflow=True
+            )
+            symbols[symbol] = list(
+                dict.fromkeys(
+                    node.symbol
+                    for node in nodes
+                    if isinstance(node, (TerminalNode, NonTerminalNode))
+                )
+            )
+            todo.extend(symbols[symbol])
+    return {
+        nonterminal: Rule(rule, symbols[nonterminal])
+        for nonterminal, rule in grammar.rules.items()
+        if nonterminal in symbols
+    }
+
+
+def lint(rules: Mapping[Symbol, Rule]) -> list[str]:
+    """One warning for every ambiguous alternative; empty if there is none."""
+    return [
+        f"{nonterminal.format_as_spec()}: the children of a node do not always tell "
+        f"whether the alternative {rule.alternatives[number][0].format_as_spec()} "
+        "was used; give it a nonterminal of its own"
+        for nonterminal, rule in rules.items()
+        for number in rule.ambiguous()
+    ]
