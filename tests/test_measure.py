@@ -23,15 +23,15 @@ def test_summary_and_trees(trees_dir):
     assert result["summary"] == {
         "nonterminals": {"covered": 4, "total": 4},
         "alternatives": {"covered": 5, "total": 7},
-        "symbol_counts": {"covered": 14, "total": 17},
+        "repetitions": {"covered": 3, "total": 3},
         "constraints": {"exercised": 10, "fully_covered": 8, "total": 10},
         "helper_lines": {"covered": 4, "total": 4},
         "helper_branches": {"covered": 2, "total": 2},
     }
     assert [
         len(result[key])
-        for key in ("nonterminals", "alternatives", "symbol_counts", "constraints")
-    ] == [4, 7, 17, 10]
+        for key in ("nonterminals", "alternatives", "repetitions", "constraints")
+    ] == [4, 7, 3, 10]
 
 
 def test_result_is_json_and_deterministic(trees_dir):
@@ -79,7 +79,7 @@ def test_failing_constraint_evaluation_is_reported(trees_dir, monkeypatch):
 def test_empty_directory(tmp_path):
     result = measure(spec_path("constraints"), tmp_path)
     assert result["trees"] == {"total": 0, "used": 0, "skipped": [], "failed": []}
-    assert result["summary"]["symbol_counts"] == {"covered": 0, "total": 17}
+    assert result["summary"]["repetitions"] == {"covered": 0, "total": 3}
     # Loading the spec runs its "def", but without a tree nothing counts as covered.
     assert result["summary"]["helper_lines"] == {"covered": 0, "total": 4}
     assert {line["first_tree"] for line in result["helper_lines"]} == {None}
@@ -104,7 +104,7 @@ def own_warnings(caplog):
 def test_ambiguous_alternatives_are_logged(tmp_path, caplog):
     spec = spec_path("alternatives")
     measure(spec, tmp_path)
-    assert len(own_warnings(caplog)) == 16
+    assert len(own_warnings(caplog)) == 22
     assert own_warnings(caplog)[2] == (
         f"{spec}: <either>: the children of a node do not always tell whether the "
         "alternative <a>? <b> was used; give it a nonterminal of its own"
@@ -116,7 +116,7 @@ def test_ambiguity_that_only_the_trees_show_is_logged(tmp_path, caplog):
     _, _, trees = parsed("alternatives", ["ra", "rk"])  # both regexes accept "k"
     write_pickles(tmp_path, trees)
     measure(spec, tmp_path)
-    assert len(own_warnings(caplog)) == 18
+    assert len(own_warnings(caplog)) == 24
     for alternative in ("r'[a-m]'", "r'[k-z]'"):
         assert (
             f"{spec}: <regexes>: the children of a node do not always tell whether the "

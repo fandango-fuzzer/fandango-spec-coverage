@@ -21,99 +21,89 @@ def ids(items):
     return [item["id"] for item in items]
 
 
-def test_items_for_alternatives_options_and_stars():
-    assert ids(recorded("list", []).items()["symbol_counts"]) == [
-        "<list> -> <value>: absent",
-        "<list> -> <value>: once",
-        "<list> -> <value>: many",
-        "<list> -> ',': absent",
-        "<list> -> ',': once",
-        "<list> -> ',': many",
-        "<value> -> <number>: absent",
-        "<value> -> <number>: once",
-        "<value> -> <word>: absent",
-        "<value> -> <word>: once",
-        "<value> -> <list>: absent",
-        "<value> -> <list>: once",
-        "<number> -> '1': absent",
-        "<number> -> '1': once",
-        "<number> -> '2': absent",
-        "<number> -> '2': once",
-        "<word> -> 'a': absent",
-        "<word> -> 'a': once",
-        "<word> -> 'b': absent",
-        "<word> -> 'b': once",
+def repetitions(name, inputs):
+    """(hits, first tree) of every repetition item of a spec, by id."""
+    items = recorded(name, inputs).items()["repetitions"]
+    return {item["id"]: (item["hits"], item["first_tree"]) for item in items}
+
+
+def test_items_for_options_and_stars():
+    # Fandango prints (<value> ("," <value>)*)? without its parentheses.
+    assert list(repetitions("list", [])) == [
+        "<list> repetition 1: <value> ',' <value>*?: none",
+        "<list> repetition 1: <value> ',' <value>*?: once",
+        "<list> repetition 2: ',' <value>*: none",
+        "<list> repetition 2: ',' <value>*: once",
+        "<list> repetition 2: ',' <value>*: many",
     ]
 
 
 def test_items_for_bounded_repetitions():
-    # <b>{2,3} and <d>{2} are always "many": no choice, no item.
-    assert ids(recorded("reps", []).items()["symbol_counts"]) == [
-        "<start> -> <a>: once",
-        "<start> -> <a>: many",
-        "<start> -> <c>: absent",
-        "<start> -> <c>: once",
-        "<d> -> r'[dD]': absent",
-        "<d> -> r'[dD]': once",
-        "<d> -> 'd': absent",
-        "<d> -> 'd': once",
+    # <b>{2,3} and <d>{2} always take several rounds: no choice, no item.
+    assert list(repetitions("reps", [])) == [
+        "<start> repetition 1: <a>+: once",
+        "<start> repetition 1: <a>+: many",
+        "<start> repetition 3: <c>?: none",
+        "<start> repetition 3: <c>?: once",
     ]
 
 
-def test_items_for_computed_repetition_get_all_buckets():
-    assert ids(recorded("count", []).items()["symbol_counts"])[:3] == [
-        "<start> -> <x>: absent",
-        "<start> -> <x>: once",
-        "<start> -> <x>: many",
+def test_computed_repetition_may_take_any_number_of_rounds():
+    assert [i.rsplit(": ", 1)[1] for i in repetitions("count", [])] == [
+        "none",
+        "once",
+        "many",
     ]
 
 
 def test_item_fields():
-    item = recorded("list", []).items()["symbol_counts"][3]
+    item = recorded("list", []).items()["repetitions"][2]
     assert item == {
-        "id": "<list> -> ',': absent",
+        "id": "<list> repetition 2: ',' <value>*: none",
         "rule": "<list>",
-        "symbol": "','",
-        "bucket": "absent",
+        "repetition": "',' <value>*",
+        "rounds": "none",
         "hits": 0,
         "first_tree": None,
     }
 
 
-def test_symbol_counting():
-    items = {
-        i["id"]: i for i in recorded("list", ["[1]", "[1,2]"]).items()["symbol_counts"]
+def test_rounds_are_counted_for_every_node():
+    # The last tree has two lists, both with several values.
+    assert repetitions("list", ["[]", "[1]", "[1,2]", "[1,2,[1,2,1]]"]) == {
+        "<list> repetition 1: <value> ',' <value>*?: none": (1, 0),
+        "<list> repetition 1: <value> ',' <value>*?: once": (4, 1),
+        # In "[]" the inner repetition is not reached: it takes no rounds only in "[1]".
+        "<list> repetition 2: ',' <value>*: none": (1, 1),
+        "<list> repetition 2: ',' <value>*: once": (1, 2),
+        "<list> repetition 2: ',' <value>*: many": (2, 3),
     }
-    assert sorted(i for i, item in items.items() if item["hits"]) == sorted(
-        [
-            "<list> -> <value>: once",
-            "<list> -> <value>: many",
-            "<list> -> ',': absent",
-            "<list> -> ',': once",
-            "<value> -> <number>: once",
-            "<value> -> <word>: absent",
-            "<value> -> <list>: absent",
-            "<number> -> '1': absent",
-            "<number> -> '1': once",
-            "<number> -> '2': absent",
-            "<number> -> '2': once",
-        ]
-    )
-    assert (
-        items["<value> -> <number>: once"]["hits"],
-        items["<value> -> <number>: once"]["first_tree"],
-    ) == (3, 0)
-    assert (
-        items["<list> -> <value>: many"]["hits"],
-        items["<list> -> <value>: many"]["first_tree"],
-    ) == (1, 1)
-    assert items["<list> -> <value>: absent"]["first_tree"] is None
 
 
-def test_a_leaf_counts_for_every_terminal_that_accepts_it():
-    # 'd' is accepted by both r'[dD]' and 'd'; 'D' only by the regex.
-    items = recorded("reps", ["abbdd", "aabbbcdD"]).items()["symbol_counts"]
-    assert [i["id"] for i in items if not i["hits"]] == ["<d> -> r'[dD]': absent"]
+def test_a_repetition_inside_another_counts_for_each_of_its_runs():
+    # One node: two rounds of the outer repetition, with two <b> and then one.
+    assert repetitions("rounds", ["abbab"]) == {
+        "<nested> repetition 1: <a> <b>*+: once": (0, None),
+        "<nested> repetition 1: <a> <b>*+: many": (1, 0),
+        "<nested> repetition 2: <b>*: none": (0, None),
+        "<nested> repetition 2: <b>*: once": (1, 0),
+        "<nested> repetition 2: <b>*: many": (1, 0),
+        "<twins> repetition 1: <a>*: none": (0, None),
+        "<twins> repetition 1: <a>*: once": (0, None),
+        "<twins> repetition 1: <a>*: many": (0, None),
+        "<twins> repetition 2: <a>*: none": (0, None),
+        "<twins> repetition 2: <a>*: once": (0, None),
+        "<twins> repetition 2: <a>*: many": (0, None),
+    }
+
+
+def test_a_repetition_takes_no_more_rounds_than_it_has_to():
+    # Either <a>* may have produced the children: the first leaves them to the second.
+    hit = {i for i, (hits, _) in repetitions("rounds", ["xaa"]).items() if hits}
+    assert hit == {
+        "<twins> repetition 1: <a>*: none",
+        "<twins> repetition 2: <a>*: many",
+    }
 
 
 def test_nonterminal_items_are_the_reachable_ones_in_spec_order():

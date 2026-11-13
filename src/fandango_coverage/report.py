@@ -20,7 +20,7 @@ def render_text(result: Result) -> str:
         "",
         f"Nonterminals     {_ratio(**summary['nonterminals'])}",
         f"Alternatives     {_ratio(**summary['alternatives'])}",
-        f"Symbol counts    {_ratio(**summary['symbol_counts'])}",
+        f"Repetitions      {_ratio(**summary['repetitions'])}",
         f"Constraints      exercised {_ratio(constraints['exercised'], constraints['total'])}, "
         f"fully covered {_ratio(constraints['fully_covered'], constraints['total'])}",
         f"Helper code      lines {_ratio(**summary['helper_lines'])}, "
@@ -34,7 +34,7 @@ def render_text(result: Result) -> str:
     uncovered = {
         "nonterminals": "Uncovered nonterminals:",
         "alternatives": "Uncovered alternatives:",
-        "symbol_counts": "Uncovered symbol counts:",
+        "repetitions": "Uncovered repetitions:",
         "helper_lines": "Uncovered helper lines:",
         "helper_branches": "Uncovered helper branches:",
     }

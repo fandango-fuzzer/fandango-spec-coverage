@@ -1,13 +1,13 @@
 """The rules of a grammar as automata that read the children of a node.
 
-A tree stores the children of every node, not the alternatives that produced
-them. The automaton of a rule tells whether a sequence of children fits the
-rule, and which alternatives produced it. An alternative is ambiguous if some
-sequence of children fits its rule both with and without it: `lint` warns
-about those.
+A tree stores the children of every node, not the alternatives and repetitions
+that produced them. The automaton of a rule tells whether a sequence of
+children fits the rule, which alternatives produced it, and in how many rounds
+of its repetitions. That is ambiguous if some sequence of children fits the
+rule both with and without it: `lint` warns about those.
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 
 from fandango.language.grammar.grammar import Grammar
@@ -22,7 +22,10 @@ from fandango.language.symbols.symbol import Symbol
 from fandango.language.symbols.terminal import Terminal, _compile
 from fandango.language.tree_value import TreeValueType
 
-Run = tuple[int, frozenset[int]]  # a state, and the alternatives entered on the way
+# What a run can pass: an alternative (its number), or a repetition taking some
+# rounds (its number, and 0, 1, or 2 for two or more rounds).
+Mark = int | tuple[int, int]
+Run = tuple[int, frozenset[Mark]]  # a state, and the marks passed on the way
 
 
 def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
@@ -46,13 +49,28 @@ def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     return _compile(pattern).fullmatch(word) is not None
 
 
-def rule_alternatives(rule: Node) -> list[Node]:
-    """The alternatives a rule gives a choice between, in spec order.
+def bounds(node: Repetition) -> tuple[int, int | None]:
+    """The fewest and the most rounds of a repetition, None for no limit."""
+    if node.bounds_constraint is not None:
+        return 0, None  # computed bounds count as any number of rounds
+    return node.min, node.internal_max
+
+
+def rounds(node: Repetition) -> list[int]:
+    """How many rounds a repetition can take: of 0, 1, and 2 for two or more."""
+    low, high = bounds(node)
+    counts = (k for k in (low, low + 1, low + 2) if high is None or k <= high)
+    return sorted({min(k, 2) for k in counts})
+
+
+def rule_choices(rule: Node) -> tuple[list[Node], list[Repetition]]:
+    """The alternatives a rule gives a choice between, and its repetitions, each in spec order.
 
     A permutation counts too: Fandango turns it into nested alternations, one
     for each symbol that can come next.
     """
-    found: list[Node] = []
+    alternatives: list[Node] = []
+    repetitions: list[Repetition] = []
     seen: set[int] = set()  # a permutation uses its nodes in several places
     todo = [rule]
     while todo:
@@ -61,18 +79,21 @@ def rule_alternatives(rule: Node) -> list[Node]:
             continue
         seen.add(id(node))
         if isinstance(node, Alternative):
-            found.extend(node.alternatives)
+            alternatives.extend(node.alternatives)
+        elif isinstance(node, Repetition):  # also Star, Plus, Option
+            repetitions.append(node)
         todo.extend(reversed(node.children()))
-    return found
+    return alternatives, repetitions
 
 
 class Rule:
     """The rule of a nonterminal, as a nondeterministic automaton that reads the children of a node.
 
     States are numbers; 0 is the start. A move carries the symbol of the child
-    it reads, the number of the alternative it enters, or None if it does
-    neither. The moves of a state are in order of preference: an earlier
-    alternative before a later one, one more round of a repetition before none.
+    it reads, the mark it passes (an alternative it enters, a repetition it
+    leaves after some rounds), or None. The moves of a state are in order of
+    preference: an earlier alternative before a later one, leaving a repetition
+    before one more round of it.
 
     Fandango's own graph of a grammar (GrammarGraph, for protocols) does not
     serve here: it walks trees that still have a node for every alternative and
@@ -81,10 +102,11 @@ class Rule:
 
     def __init__(self, rule: Node, symbols: list[Symbol]) -> None:
         self.symbols = symbols  # distinct, in order of first appearance
-        self.alternatives = rule_alternatives(rule)
-        self._number = {id(node): n for n, node in enumerate(self.alternatives)}
+        self.alternatives, self.repetitions = rule_choices(rule)
+        self._alternative = {id(node): n for n, node in enumerate(self.alternatives)}
+        self._repetition = {id(node): n for n, node in enumerate(self.repetitions)}
         self._terminals = [s for s in symbols if isinstance(s, Terminal)]
-        self._moves: list[list[tuple[Symbol | int | None, int]]] = [[]]
+        self._moves: list[list[tuple[Symbol | Mark | None, int]]] = [[]]
         self._end = self._build(rule, 0)
         # The symbols that one child was found to count as. A literal is such a child.
         self._kinds = {self._kind(t) for t in self._terminals if not t.is_regex}
@@ -103,7 +125,8 @@ class Rule:
             end = self._state()
             for alternative in node.alternatives:
                 inside = self._state()
-                self._moves[start].append((self._number[id(alternative)], inside))
+                mark = self._alternative[id(alternative)]
+                self._moves[start].append((mark, inside))
                 self._moves[self._build(alternative, inside)].append((None, end))
             return end
         if isinstance(node, Concatenation):
@@ -111,34 +134,23 @@ class Rule:
                 start = self._build(part, start)
             return start
         if isinstance(node, Repetition):  # also Star, Plus, Option
-            # Computed bounds count as any number of rounds.
-            computed = node.bounds_constraint is not None
-            low, high = (0, None) if computed else (node.min, node.internal_max)
-            for _ in range(low):
-                start = self._build(node.node, start)
+            low, high = bounds(node)
+            number = self._repetition[id(node)]
+            choice = len(rounds(node)) > 1  # otherwise there is nothing to mark
+            # Without a limit, rounds beyond the last one built are all "two or more".
+            last = max(low, 2) if high is None else high
             end = self._state()
-            if high is None:  # any number of further rounds
-                self._moves[self._build(node.node, start)].append((None, start))
-            for _ in range(0 if high is None else high - low):
-                after = self._build(node.node, start)
-                self._moves[start].append((None, end))
-                start = after
-            self._moves[start].append((None, end))
+            for done in range(last + 1):
+                state = start
+                if done >= low:  # leaving comes first: no round is taken for nothing
+                    left = (number, min(done, 2)) if choice else None
+                    self._moves[state].append((left, end))
+                if done < last:
+                    start = self._build(node.node, state)
+                elif high is None:  # any number of further rounds
+                    self._moves[self._build(node.node, state)].append((None, state))
             return end
         raise NotImplementedError(f"unsupported grammar node: {type(node).__name__}")
-
-    def counts(self, symbol: Symbol) -> set[int]:
-        """How many `symbol` the rule can give one node: a subset of {0, 1, 2}, 2 = two or more."""
-        seen = {(0, 0)}  # state, capped count
-        todo = list(seen)
-        while todo:
-            state, count = todo.pop()
-            for label, target in self._moves[state]:
-                reached = (target, min(count + (label == symbol), 2))
-                if reached not in seen:
-                    seen.add(reached)
-                    todo.append(reached)
-        return {count for state, count in seen if state == self._end}
 
     def _kind(self, symbol: Symbol) -> tuple[Symbol, ...]:
         """The symbols of the rule that a child of `symbol` counts as."""
@@ -146,49 +158,52 @@ class Rule:
             return tuple(t for t in self._terminals if accepts(t, symbol))
         return (symbol,)
 
-    def _free(self, runs: Iterable[Run]) -> dict[int, frozenset[int]]:
-        """The runs after any moves that read no child, in order of preference.
+    def _free(
+        self, runs: Iterable[Run]
+    ) -> tuple[list[tuple[Symbol, Run]], frozenset[Mark] | None]:
+        """Follow the moves that read no child, in order of preference.
 
-        Of the runs that reach a state, only the preferred one is kept.
+        Returns the moves that read a child, as the symbol read and the run after
+        it, and the marks of the preferred run that reaches the end, if any does.
+        Of the runs that reach a state, only the preferred one goes on.
         """
-        found: dict[int, frozenset[int]] = {}
-        todo = list(runs)[::-1]
+        reading: list[tuple[Symbol, Run]] = []
+        found: dict[int, frozenset[Mark]] = {}
+        # What is left to do, the next on top: read a child (the symbol), or visit a state.
+        todo: list[tuple[Symbol | None, Run]] = [
+            (None, run) for run in reversed(list(runs))
+        ]
         while todo:
-            state, entered = todo.pop()
-            if state in found:
-                continue
-            found[state] = entered
-            for label, target in reversed(self._moves[state]):
-                if label is None:
-                    todo.append((target, entered))
-                elif isinstance(label, int):
-                    todo.append((target, entered | {label}))
-        return found
+            symbol, (state, passed) = todo.pop()
+            if symbol is not None:
+                reading.append((symbol, (state, passed)))
+            elif state not in found:
+                found[state] = passed
+                for label, target in reversed(self._moves[state]):
+                    if isinstance(label, Symbol):
+                        todo.append((label, (target, passed)))
+                    else:
+                        marks = passed if label is None else passed | {label}
+                        todo.append((None, (target, marks)))
+        return reading, found.get(self._end)
 
-    def read(
-        self, children: Sequence[Symbol]
-    ) -> tuple[frozenset[int], Counter[Symbol]] | None:
+    def read(self, children: Sequence[Symbol]) -> frozenset[Mark] | None:
         """How the rule produced children of these symbols, or None if it cannot.
 
-        Returns the numbers of the alternatives used, and how many children count
-        as each symbol. If the children fit in several ways, the preferred one counts.
+        Returns the alternatives used and the rounds its repetitions took. If
+        the children fit in several ways, the preferred one counts.
         """
         kinds = [self._kind(child) for child in children]
         self._kinds.update(kinds)
-        runs = self._free([(0, frozenset())])
+        reading, at_end = self._free([(0, frozenset())])
         for kind in kinds:
-            runs = self._free(
-                (target, entered)
-                for state, entered in runs.items()
-                for label, target in self._moves[state]
-                if label in kind
+            reading, at_end = self._free(
+                run for symbol, run in reading if symbol in kind
             )
-        if self._end not in runs:
-            return None
-        return runs[self._end], Counter(symbol for kind in kinds for symbol in kind)
+        return at_end
 
-    def ambiguous(self) -> list[int]:
-        """The numbers of the alternatives that some children fit the rule both with and without.
+    def ambiguous(self) -> list[Mark]:
+        """The marks that some children fit the rule both with and without.
 
         Two terminals can read the same child if they have been found to: a
         literal that a regex accepts, or a leaf of a tree that was read. Whether
@@ -202,18 +217,18 @@ class Rule:
                 for b in self.symbols
                 if a == b or any(a in kind and b in kind for kind in self._kinds)
             ]
-        return [
-            number
-            for number in range(len(self.alternatives))
-            if self._ambiguous(number, alike)
-        ]
+        marks: list[Mark] = list(range(len(self.alternatives)))
+        for number, repetition in enumerate(self.repetitions):
+            if len(rounds(repetition)) > 1:
+                marks += [(number, taken) for taken in rounds(repetition)]
+        return [mark for mark in marks if self._ambiguous(mark, alike)]
 
     def _steps(
-        self, state: int, alternative: int
+        self, state: int, mark: Mark
     ) -> dict[Symbol | None, set[tuple[bool, int]]]:
         """What can come next in `state`: for the symbol of each possible next child
-        (None: no child left), whether `alternative` is entered before it, and the
-        state after it."""
+        (None: no child left), whether `mark` is passed before it, and the state
+        after it."""
         steps = defaultdict[Symbol | None, set[tuple[bool, int]]](set)
         seen = {(state, False)}
         todo = list(seen)
@@ -224,30 +239,32 @@ class Rule:
             for label, target in self._moves[at]:
                 if isinstance(label, Symbol):
                     steps[label].add((entered, target))
-                elif (free := (target, entered or label == alternative)) not in seen:
+                elif (free := (target, entered or label == mark)) not in seen:
                     seen.add(free)
                     todo.append(free)
         return steps
 
     def _ambiguous(
-        self, alternative: int, alike: Mapping[Symbol | None, list[Symbol | None]]
+        self, mark: Mark, alike: Mapping[Symbol | None, list[Symbol | None]]
     ) -> bool:
-        """Two runs read the same children; the first must enter the alternative
-        and the second must not."""
+        """Two runs read the same children; the first must pass the mark and the
+        second must not."""
         steps = {}
-        seen = {(0, 0, False)}  # state of each run, whether the first has entered
+        seen = {
+            (0, 0, False)
+        }  # state of each run, whether the first has passed the mark
         todo = list(seen)
         while todo:
             first, second, entered = todo.pop()
             for state in (first, second):
                 if state not in steps:
-                    steps[state] = self._steps(state, alternative)
+                    steps[state] = self._steps(state, mark)
             for symbol, nexts in steps[first].items():
                 for enters, first_next in nexts:
                     for other in alike[symbol]:
                         for avoided, second_next in steps[second].get(other, ()):
                             if avoided:
-                                continue  # the second run would enter the alternative
+                                continue  # the second run would pass the mark
                             if symbol is None and (entered or enters):
                                 return True
                             both = (first_next, second_next, entered or enters)
@@ -287,11 +304,21 @@ def reachable_rules(grammar: Grammar) -> dict[Symbol, Rule]:
 
 
 def lint(rules: Mapping[Symbol, Rule]) -> list[str]:
-    """One warning for every ambiguous alternative; empty if there is none."""
-    return [
-        f"{nonterminal.format_as_spec()}: the children of a node do not always tell "
-        f"whether the alternative {rule.alternatives[number].format_as_spec()} "
-        "was used; give it a nonterminal of its own"
-        for nonterminal, rule in rules.items()
-        for number in rule.ambiguous()
-    ]
+    """One warning for every ambiguous alternative and repetition; empty if there is none."""
+    warnings = []
+    for nonterminal, rule in rules.items():
+        marks = rule.ambiguous()
+        unclear = [
+            f"whether the alternative {rule.alternatives[mark].format_as_spec()} was used"
+            for mark in marks
+            if isinstance(mark, int)
+        ] + [
+            f"how many rounds the repetition {rule.repetitions[number].format_as_spec()} took"
+            for number in dict.fromkeys(m[0] for m in marks if isinstance(m, tuple))
+        ]
+        warnings += [
+            f"{nonterminal.format_as_spec()}: the children of a node do not always "
+            f"tell {what}; give it a nonterminal of its own"
+            for what in unclear
+        ]
+    return warnings

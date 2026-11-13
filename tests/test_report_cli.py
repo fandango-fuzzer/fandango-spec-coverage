@@ -24,13 +24,13 @@ def test_report(trees_dir):
         "",
         "Nonterminals     4 / 4 (100.0%)",
         "Alternatives     4 / 7 (57.1%)",
-        "Symbol counts    11 / 17 (64.7%)",
+        "Repetitions      2 / 3 (66.7%)",
         "Constraints      exercised 10 / 10 (100.0%), fully covered 7 / 10 (70.0%)",
         "Helper code      lines 3 / 4 (75.0%), branches 1 / 2 (50.0%)",
     ]
     assert "Uncovered nonterminals:" not in text  # nothing to list
     assert "Uncovered alternatives:\n  <num> alternative 2: '2'\n" in text
-    assert "Uncovered symbol counts:\n  <start> -> <item>: once\n" in text
+    assert "Uncovered repetitions:\n  <start> repetition 1: <item>*: once\n" in text
     # Not listed: what every tree of the spec fulfils, like constraint 4 and its operands.
     assert (
         "Constraints not fully covered:\n"
@@ -109,8 +109,8 @@ def test_end_to_end_with_fandango_fuzz(tmp_path):
         result["trees"]["skipped"],
         result["trees"]["failed"],
     ) == (5, [], [])
-    assert result["summary"]["symbol_counts"]["covered"] == sum(
-        1 for item in result["symbol_counts"] if item["hits"]
+    assert result["summary"]["repetitions"]["covered"] == sum(
+        1 for item in result["repetitions"] if item["hits"]
     )
 
 

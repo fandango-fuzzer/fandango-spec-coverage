@@ -20,7 +20,7 @@ class ConstraintCount(TypedDict):
 class Summary(TypedDict):
     nonterminals: Count
     alternatives: Count
-    symbol_counts: Count
+    repetitions: Count
     constraints: ConstraintCount
     helper_lines: Count
     helper_branches: Count
@@ -53,10 +53,13 @@ class AlternativeItem(Item):
     alternative: str
 
 
-class SymbolCountItem(Item):
+class RepetitionItem(Item):
+    """A repetition (`*`, `+`, `?`, `{..}`) taking so many rounds. `hits` counts
+    the nodes in which it did."""
+
     rule: str
-    symbol: str
-    bucket: str  # absent, once or many
+    repetition: str
+    rounds: str  # none, once or many
 
 
 class HelperLineItem(Item):
@@ -99,7 +102,7 @@ class Result(TypedDict):
     summary: Summary
     nonterminals: list[Item]
     alternatives: list[AlternativeItem]
-    symbol_counts: list[SymbolCountItem]
+    repetitions: list[RepetitionItem]
     constraints: list[ConstraintItem]
     helper_lines: list[HelperLineItem]
     helper_branches: list[HelperBranchItem]

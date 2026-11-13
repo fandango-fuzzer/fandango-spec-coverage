@@ -75,19 +75,26 @@ gives two items, told apart by the order of the children.
 - A tree with a node whose children do not match its rule does not fit the
   grammar and is skipped.
 
-**Symbol counts.** For every rule and every symbol on its right-hand side,
-how many children of that symbol a node can have: `absent` (0), `once` (1)
-or `many` (2 or more). Each bucket the rule permits is an item, unless only
-one is possible. For example,
+**Repetitions.** For every repetition in a rule (`*`, `+`, `?`, `{..}`), how
+many rounds it took in a node: `none` (0), `once` (1) or `many` (2 or more).
+Each of these that the repetition permits is an item, unless only one is
+possible. For example,
 
 ```
 <list> ::= "[" (<value> ("," <value>)*)? "]"
 ```
 
-gives no items for the brackets, and `absent` / `once` / `many` for both
-`<value>` and `","`. This stands in for option and repetition coverage. An
-alternation `a | b` shows up here as well, as `absent` / `once` for each of
-`a` and `b`.
+gives `none` / `once` for the option and `none` / `once` / `many` for the
+repetition in it.
+
+- `<b>{2,3}` always takes several rounds, so it has no items. A repetition
+  with computed bounds (`<x>{int(<n>)}`) may take any number of rounds.
+- A repetition that is not reached takes no part: in `[]` the option took no
+  rounds, and nothing is counted for the repetition in it.
+- A repetition inside another one runs once per round of the outer one. A
+  node counts once for each number of rounds that occurred.
+- The text of a repetition is as Fandango prints it, which drops the
+  parentheses of a group: the option above reads `<value> ',' <value>*?`.
 
 **Constraints.** Every node of every `where` constraint (conjunction,
 disjunction, forall, exists, and the comparison or expression
@@ -141,6 +148,13 @@ children at all (`<a>* | <b>*`), and a literal that a regex of the same rule
 accepts (`r"[dD]" | "d"`). Rules that cannot be reached from `<start>` are
 not checked.
 
+The rounds of a repetition are read off the children in the same way, and
+reported in the same way: in `<a>* <a>*`, either repetition may have produced
+an `<a>`. The tool gives a repetition no more rounds than it has to, so here
+all go to the second one, and warns that the children "do not always tell how
+many rounds the repetition `<a>*` took". A repetition in an ambiguous
+alternative is ambiguous with it.
+
 Whether two regexes accept the same value (`r"[a-m]" | r"[k-z]"`) is not
 decided from the spec. The spec is therefore checked after the trees have
 been read: when a tree has a leaf that two terminals of its rule accept, the
@@ -173,11 +187,10 @@ print("\n".join(lint(reachable_rules(grammar))))
 ## Limitations
 
 - Where the children of a node fit its rule in more than one way,
-  alternative coverage is a guess; see "Ambiguous alternatives".
-- Symbol counts do not see the order of the children or which symbols occur
-  together. An alternation is counted there as well as under alternatives.
-- If two terminals of one rule accept the same value, a child counts for
-  both in the symbol counts.
+  alternative and repetition coverage are a guess; see "Ambiguous
+  alternatives".
+- Two repetitions with computed bounds next to each other
+  (`<x>{f(<n>)} <x>{g(<n>)}`) are ambiguous: the bounds are not evaluated.
 - Helper functions used only by generators appear uncovered.
 - State that the spec's own code keeps between trees (caches, for example)
   lives for the whole run; a cache that is never cleared grows with the
