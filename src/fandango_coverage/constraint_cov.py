@@ -9,7 +9,6 @@ from fandango.constraints.expression import ExpressionConstraint
 from fandango.constraints.fitness import ConstraintFitness
 from fandango.constraints.forall import ForallConstraint
 from fandango.constraints.repetition_bounds import RepetitionBoundsConstraint
-from fandango.language.search import Container
 from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.tree import DerivationTree
 
@@ -53,7 +52,11 @@ class ConstraintRecorder:
     def __init__(self, constraints: list[Constraint]) -> None:
         self._roots = list(constraints)
         self._items: list[ConstraintItem] = []
-        self._real = 0  # leaf evaluations that had something to evaluate
+        # @Claude done: I don't understand this variable name. What is _real?
+        # -> Renamed. A leaf with nothing to check in a tree is "vacuous". This counts
+        #    the evaluations of leaves that were not, so that an "and" (say) can tell
+        #    whether anything below it was checked: if not, it is vacuous itself.
+        self._checked = 0  # how often a leaf had something to check, so far
         self._tree_index = 0
         for number, root in enumerate(self._roots, 1):
             self._add(root, f"constraint {number}", True)
@@ -85,43 +88,35 @@ class ConstraintRecorder:
     def _wrap(self, node: Constraint, item: ConstraintItem) -> None:
         """Replace node.fitness on the instance, so Fandango's own recursion is recorded."""
         original_fitness = node.fitness
-        matches: list[int | None] = [None]
-        if item["kind"] in ("comparison", "expression"):
-            original_combinations = node.combinations
 
-            def combinations(
-                tree: DerivationTree, scope: Scope = None
-            ) -> list[tuple[tuple[str, Container], ...]]:
-                found = original_combinations(tree, scope)
-                matches[0] = len(found)
-                return found
-
-            node.combinations = combinations  # type: ignore[method-assign]
-
+        # @Claude done: Why do we need to wrap the combinations function?
+        # -> We do not, and the wrapper is gone. It counted the combinations that
+        #    fitness() found; asking for them again below takes no measurable time.
         def fitness(
             tree: DerivationTree,
             scope: Scope = None,
             local_variables: dict[str, object] | None = None,
         ) -> ConstraintFitness:
             node.cache.clear()  # every evaluation must really run
-            real_before = self._real
-            matches[0] = None
+            checked_before = self._checked
             result = original_fitness(tree, scope, local_variables)
             if item["kind"] in ("comparison", "expression"):
-                real = bool(matches[0])
+                # Fandango calls a leaf fulfilled also if nothing in the tree
+                # matches its nonterminals: only the combinations tell.
+                vacuous = not node.combinations(tree, scope)
             elif isinstance(node, RepetitionBoundsConstraint):
-                real = bool(tree.find_by_origin(node.repetition_id))
-            else:  # composite: did any leaf below really evaluate?
-                real = self._real > real_before
-            if real and item["kind"] in LEAF_KINDS:
-                self._real += 1
-            self._count(item, real, result.success)
+                vacuous = not tree.find_by_origin(node.repetition_id)
+            else:  # composite: did no leaf below have anything to check?
+                vacuous = self._checked == checked_before
+            if not vacuous and item["kind"] in LEAF_KINDS:
+                self._checked += 1
+            self._count(item, vacuous, result.success)
             return result
 
         node.fitness = fitness  # type: ignore[method-assign]
 
-    def _count(self, item: ConstraintItem, real: bool, success: bool) -> None:
-        if not real:
+    def _count(self, item: ConstraintItem, vacuous: bool, success: bool) -> None:
+        if vacuous:
             item["vacuous"] += 1
         elif success:
             item["true"] += 1
