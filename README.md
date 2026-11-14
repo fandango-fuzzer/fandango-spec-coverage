@@ -119,9 +119,11 @@ or a `forall` among those is made of. Such a node is marked `must_hold` and
 is fully covered once it was seen true. What an `or` or an `exists` is made
 of may be true or false, and has to be seen both ways.
 
-An evaluation is `vacuous`, and counts as neither true nor false, when it had
-nothing to check: a `forall` over
-zero elements, or a leaf whose nonterminals do not occur in the tree.
+`vacuous` counts the evaluations in which the tree had nothing for the node to
+check: none of the leaf's nonterminals, nothing for a `forall` to go over, no
+round of a computed repetition. Fandango calls these fulfilled; here they are
+neither true nor false, so a node that was only ever vacuous is `never`.
+
 Soft constraints (`minimizing`, `maximizing`) are ignored.
 
 **Helper code.** Every line and every branch of the spec's Python code,
