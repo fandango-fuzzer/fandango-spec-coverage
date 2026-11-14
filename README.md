@@ -1,5 +1,7 @@
 # fandango-coverage
 
+> Disclaimer: Heavily Claude-assisted, not 100% reviewed _yet_.
+
 Reports how much of a [Fandango](https://fandango-fuzzer.github.io) spec a
 set of derivation trees covers: its grammar, its constraints, and the Python
 code inside the spec. It takes a `.fan` file and a directory of trees
