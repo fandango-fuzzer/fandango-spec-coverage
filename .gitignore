@@ -9,3 +9,4 @@ uv.lock
 specs-advanced/
 outputs/
 *.tar.gz
+docs

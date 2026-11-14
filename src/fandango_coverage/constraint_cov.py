@@ -52,10 +52,6 @@ class ConstraintRecorder:
     def __init__(self, constraints: list[Constraint]) -> None:
         self._roots = list(constraints)
         self._items: list[ConstraintItem] = []
-        # @Claude done: I don't understand this variable name. What is _real?
-        # -> Renamed. A leaf with nothing to check in a tree is "vacuous". This counts
-        #    the evaluations of leaves that were not, so that an "and" (say) can tell
-        #    whether anything below it was checked: if not, it is vacuous itself.
         self._checked = 0  # how often a leaf or an "exists" was checked, so far
         self._tree_index = 0
         for number, root in enumerate(self._roots, 1):
@@ -89,9 +85,6 @@ class ConstraintRecorder:
         """Replace node.fitness on the instance, so Fandango's own recursion is recorded."""
         original_fitness = node.fitness
 
-        # @Claude done: Why do we need to wrap the combinations function?
-        # -> We do not, and the wrapper is gone. It counted the combinations that
-        #    fitness() found; asking for them again below takes no measurable time.
         def fitness(
             tree: DerivationTree,
             scope: Scope = None,

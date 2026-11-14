@@ -52,12 +52,7 @@ class HelperCoverage:
             include=[os.path.join(self._dir, "*")],
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
-        # @Claude done: Is there any upside of using sys.monitoring over ctrace?
-        # -> Speed, see below.
-        # sys.monitoring, the default from Python 3.14 on, is the faster core: it stops
-        # watching a line once that has run. For the same reason it cannot tell contexts
-        # apart, and which trees ran a line is what is asked here: so the C tracer it is.
-        self._coverage.set_option("run:core", "ctrace")
+        self._coverage.set_option("run:core", "ctrace")  # we need dynamic contexts
         self._coverage.start()
         return self
 
@@ -140,10 +135,6 @@ class HelperCoverage:
             first: dict[int | tuple[int, int], int] = {}
             # The report numbers a statement of several lines by its first, the data by each.
             reporter = PythonFileReporter(path, self._coverage)
-            # @Claude done: What? (on "loading the spec counts for the first tree")
-            # -> Rewritten, and it now counts for every tree, as you asked later.
-            # What runs as the spec is loaded (a "def", say) counts for every tree:
-            # loading the spec anew for each of them would run it every time.
             loading: set[int | tuple[int, int]] = set()
             for context in ("", *map(str, range(self._trees))):
                 data.set_query_context(context)

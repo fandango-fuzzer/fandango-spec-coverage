@@ -1,0 +1,29 @@
+# Install once with `uv run pre-commit install`; run by hand with
+# `uv run pre-commit run --all-files`.
+# All hooks run through uv, so they use the project's environment and the
+# tool versions and settings from pyproject.toml.
+repos:
+-   repo: local
+    hooks:
+    -   id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+    -   id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+    -   id: mypy
+        name: mypy (strict for src/)
+        entry: uv run mypy
+        language: system
+        files: ^(src/|pyproject\.toml$)
+        pass_filenames: false
+    -   id: pytest
+        name: pytest (with beartype)
+        entry: uv run pytest -q
+        language: system
+        files: ^(src/|tests/|pyproject\.toml$)
+        pass_filenames: false

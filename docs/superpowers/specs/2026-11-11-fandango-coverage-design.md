@@ -82,15 +82,6 @@ constraints not lazy (so every operand of `and` / `or` is evaluated).
   one-tree-per-file (`-d`) and concatenated (`-o`) output work.
 - A tree is identified as `relative/path#index` (index of the pickle within
   its file).
-- After unpickling, the cached hashes on every tree node and symbol are
-  reset. Fandango pickles those caches, and Python's string hashes differ
-  between processes, so without the reset an unpickled `<start>` is not
-  found in the freshly parsed grammar.
-- Before constraints are evaluated, the repetition ids stored in a tree are
-  aligned with those of the parsed spec. Fandango ends each id with
-  `hash(spec file name)`, which also differs between processes (and with
-  the spelling of the path), so without this every repetition-bounds
-  constraint would be vacuous.
 - Unpickling runs arbitrary code. The tool is for trees you produced
   yourself; the README says so.
 
@@ -342,7 +333,7 @@ Item lists are in spec order, so two reports for the same spec line up.
 ```
 src/fandango_coverage/
   __init__.py        exports measure, render_text
-  load.py            parse spec, iterate pickled trees, reset stale hashes
+  load.py            parse spec, iterate pickled trees
   grammar_cov.py     possible buckets per rule and symbol, tree check,
                      child counting
   constraint_cov.py  node wrapping, counting

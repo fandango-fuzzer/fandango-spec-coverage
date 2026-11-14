@@ -28,9 +28,6 @@ Mark = int | tuple[int, int]
 Run = tuple[int, frozenset[Mark]]  # a state, and the marks passed on the way
 
 
-# @Claude done: Can't we rely on TreeValue.__eq__ here?
-# -> For bits and literals it does now. A literal is compared with the leaf's own
-#    str or bytes, see the comment below; a regex still needs a full match.
 def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
     """Whether a grammar terminal (literal or regex) accepts the whole value of a tree leaf."""
     rule_value, leaf_value = rule_terminal.value(), leaf_terminal.value()
@@ -61,8 +58,6 @@ def bounds(node: Repetition) -> tuple[int, int | None]:
 
 def rounds(node: Repetition) -> list[int]:
     """The numbers of rounds a repetition can take, 2 standing for two or more."""
-    # @Claude done: this seems, …, complicated?
-    # -> It was. The numbers are simply those from the lower to the upper bound.
     low, high = bounds(node)
     most = 2 if high is None else min(high, 2)
     return list(range(min(low, 2), most + 1))
@@ -74,10 +69,6 @@ def rule_choices(rule: Node) -> tuple[list[Node], list[Repetition]]:
     A permutation counts too: Fandango turns it into nested alternations, one
     for each symbol that can come next.
     """
-    # @Claude done: Just ban these weighted things as well. Any duplicate is a
-    # duplicate and shouldn't be there.
-    # -> An alternative written twice is two alternatives now. Only the first is
-    #    ever counted, and the linter reports both as ambiguous.
     alternatives: list[Node] = []
     repetitions: list[Repetition] = []
     seen: set[int] = set()  # a permutation uses its nodes in several places
@@ -103,15 +94,7 @@ class Rule:
     leaves after some rounds), or None. The moves of a state are in order of
     preference: an earlier alternative before a later one, leaving a repetition
     before one more round of it.
-
-    Fandango's own graph of a grammar (GrammarGraph, for protocols) does not
-    serve here: it walks trees that still have a node for every alternative and
-    repetition, as its parser can keep them. A pickled tree has only the children.
     """
-
-    # @Claude done: Is there existing logic in Fandango that creates NDAs from
-    # grammars? how is that different?
-    # -> Yes, GrammarGraph: see the last paragraph of the docstring above.
 
     def __init__(self, rule: Node, symbols: list[Symbol]) -> None:
         self.symbols = symbols  # distinct, in order of first appearance

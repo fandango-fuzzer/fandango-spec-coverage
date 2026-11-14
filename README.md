@@ -106,12 +106,12 @@ leaves), plus the constraints Fandango generates for repetitions with
 computed bounds. Each node counts its evaluations as `true`, `false` or
 `vacuous`, and ends in one of four states:
 
-| State | Meaning |
-|---|---|
-| `never` | never really evaluated |
-| `only-true` | evaluated, always true |
-| `only-false` | evaluated, always false |
-| `both` | seen both true and false |
+| State        | Meaning                  |
+|--------------|--------------------------|
+| `never`      | never really evaluated   |
+| `only-true`  | evaluated, always true   |
+| `only-false` | evaluated, always false  |
+| `both`       | seen both true and false |
 
 A node is fully covered once it is `both`. A node that every tree of the spec
 fulfils cannot get there: a `where` constraint itself, and all that an `and`
@@ -142,18 +142,9 @@ reported as `<module>`.
 - The linter does not find two regexes of one rule that accept the same
   value (`r"[a-m]" | r"[k-z]"`): whether two regexes overlap is not decided.
 - Helper functions used only by generators appear uncovered.
-- State that the spec's own code keeps between trees (caches, for example)
-  lives for the whole run; a cache that is never cleared grows with the
-  number of trees.
-- If the spec switches Python's garbage collector off (`gc.disable()`), it
-  stays off: trees are cyclic, so memory then grows with every tree.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
-- Boolean logic written inside a leaf expression is not broken down; the
-  leaf is one item.
-- No `.fan` line numbers.
-- Depends on unreleased Fandango and on its internals.
 - Only unpickle trees you produced yourself: unpickling runs code.
 
 ## Development
@@ -164,6 +155,9 @@ uv run mypy          # static type check (strict)
 uv run ruff check    # lint, with the same rules as Fandango
 uv run ruff format   # format
 ```
+
+All four also run as pre-commit hooks: `uv run pre-commit install` sets them
+up for every commit, `uv run pre-commit run --all-files` runs them by hand.
 
 The design is described in
 `docs/superpowers/specs/2026-11-11-fandango-coverage-design.md`.
