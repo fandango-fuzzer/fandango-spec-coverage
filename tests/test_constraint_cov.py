@@ -1,3 +1,6 @@
+import pytest
+from fandango.errors import FandangoValueError
+
 from fandango_coverage.constraint_cov import ConstraintRecorder
 from fandango_coverage.load import load_spec
 from helpers import parsed, spec_path
@@ -88,6 +91,25 @@ def test_repetition_bounds_constraint():
     assert rows(recorded("count", ["2xx"])) == [
         ("constraint 1", "repetition", 1, 0, 0, "only-true")
     ]
+
+
+def test_repetition_bounds_are_checked_as_fandango_checks_them():
+    def recorded_with(keep):
+        """The counts for "<n> <x>{int(<n>)}" on the tree of "2xx", with some children only."""
+        _, constraints, (tree,) = parsed("count", ["2xx"])
+        tree.set_children(keep(tree.children))
+        recorder = ConstraintRecorder(constraints)
+        recorder.record(tree, 0)
+        return rows(recorder.items())[0][2:]  # true, false, vacuous, state
+
+    assert recorded_with(lambda c: c) == (1, 0, 0, "only-true")
+    assert recorded_with(lambda c: c[:2]) == (0, 1, 0, "only-false")  # one <x> for "2"
+    # Without a round, Fandango takes the bound to be zero and does not look further.
+    assert recorded_with(lambda c: c[:1]) == (0, 0, 1, "never")
+    assert recorded_with(lambda c: []) == (0, 0, 1, "never")  # no <n> either
+    # With rounds, the bound has to be computed, and that needs the <n>.
+    with pytest.raises(FandangoValueError):
+        recorded_with(lambda c: c[1:])
 
 
 def test_repetition_bounds_do_not_depend_on_where_the_spec_is(tmp_path):
