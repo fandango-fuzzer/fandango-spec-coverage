@@ -158,6 +158,3 @@ uv run ruff format   # format
 
 All four also run as pre-commit hooks: `uv run pre-commit install` sets them
 up for every commit, `uv run pre-commit run --all-files` runs them by hand.
-
-The design is described in
-`docs/superpowers/specs/2026-11-11-fandango-coverage-design.md`.
