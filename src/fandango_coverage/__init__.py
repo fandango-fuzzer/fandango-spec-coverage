@@ -7,12 +7,21 @@ from typing import cast
 from fandango_coverage.constraint_cov import ConstraintRecorder
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
+from fandango_coverage.html import render_html
 from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
 from fandango_coverage.result import Result, TreeNote
+from fandango_coverage.written import Written
 
-__all__ = ["Result", "SpecError", "lint_spec", "measure", "render_text"]
+__all__ = [
+    "Result",
+    "SpecError",
+    "lint_spec",
+    "measure",
+    "render_html",
+    "render_text",
+]
 
 log = logging.getLogger("fandango_coverage")
 
@@ -43,12 +52,13 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
         grammar, constraints = load_spec(spec_path)
         try:
             rules = reachable_rules(grammar)
-            constraint_recorder = ConstraintRecorder(constraints)
+            written = Written(grammar, rules, constraints)
+            constraint_recorder = ConstraintRecorder(constraints, written.places)
         except NotImplementedError as exc:
             raise SpecError(f"{spec_path}: {exc}") from exc
         for warning in lint(rules):
             log.warning("%s: %s", spec_path, warning)
-        grammar_recorder = GrammarRecorder(rules)
+        grammar_recorder = GrammarRecorder(rules, written.places)
         for tree_id, tree in iter_trees(tree_dir):
             total += 1
             if isinstance(tree, str):
@@ -66,11 +76,12 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
                 used += 1
 
         # The items of each kind, under the name of the kind in the result
-        items = {**grammar_recorder.items(), **helpers.finish()}
+        items = {**grammar_recorder.items(), **helpers.finish(written)}
 
     constraint_items = constraint_recorder.items()
     result = {
         "spec": str(spec_path),
+        "written": written.text,
         "trees": {"total": total, "used": used, "skipped": skipped, "failed": failed},
         "summary": {
             **{

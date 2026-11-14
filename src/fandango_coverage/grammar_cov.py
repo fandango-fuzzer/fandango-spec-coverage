@@ -13,7 +13,10 @@ ROUNDS = ("none", "once", "many")
 
 
 class GrammarRecorder:
-    def __init__(self, rules: Mapping[Symbol, Rule]) -> None:
+    def __init__(
+        self, rules: Mapping[Symbol, Rule], places: Mapping[int, list[int]]
+    ) -> None:
+        """`places` tells where a nonterminal or a node is written, by its id(): see written.py."""
         self._rules = rules
         self._nonterminals: dict[Symbol, Item] = {}
         self._alternatives: list[AlternativeItem] = []
@@ -26,6 +29,7 @@ class GrammarRecorder:
                 "id": name,
                 "hits": 0,
                 "first_tree": None,
+                "at": places.get(id(nonterminal)),
             }
             marked = self._marked[nonterminal] = {}
             for number, alternative in enumerate(rule.alternatives):
@@ -36,6 +40,7 @@ class GrammarRecorder:
                     "alternative": text,
                     "hits": 0,
                     "first_tree": None,
+                    "at": places.get(id(alternative)),
                 }
                 self._alternatives.append(used)
                 marked[number] = used
@@ -52,6 +57,7 @@ class GrammarRecorder:
                         "rounds": ROUNDS[taken],
                         "hits": 0,
                         "first_tree": None,
+                        "at": places.get(id(repetition)),
                     }
                     self._repetitions.append(took)
                     marked[number, taken] = took

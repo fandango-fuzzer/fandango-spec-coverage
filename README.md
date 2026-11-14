@@ -6,7 +6,7 @@ Reports how much of a [Fandango](https://fandango-fuzzer.github.io) spec a
 set of derivation trees covers: its grammar, its constraints, and the Python
 code inside the spec. It takes a `.fan` file and a directory of trees
 written by `fandango fuzz --format=pickle`, and prints a summary plus,
-optionally, the full result as JSON.
+optionally, the full result as JSON and the spec as a page colored by coverage.
 
 ## Install
 
@@ -47,7 +47,7 @@ Then generate trees and measure:
 
 ```
 uv run fandango fuzz -f spec.fan -n 100 --format=pickle -d trees/
-uv run fandango-coverage spec.fan trees/ --json result.json
+uv run fandango-coverage spec.fan trees/ --json result.json --html spec.html
 ```
 
 This runs the linter too, and logs what it reports. Only files named
@@ -55,13 +55,28 @@ This runs the linter too, and logs what it reports. Only files named
 read or do not fit the grammar are skipped and listed. The exit status is 0
 if at least one tree was used.
 
+`--html` writes the spec as a page, each part colored by how often it was
+covered: red for never, then from light blue for once to dark blue for the
+most often, on a logarithmic scale. A part shows the least covered of its
+items, so a repetition that took one round a thousand times and never none is
+red; pointing at a part lists its items with their counts. A constraint counts
+as covered as often as it was seen true or false, whichever is less; one that
+every tree fulfils, as often as it was seen true.
+
+The page shows the spec as Fandango writes it out, not your file: without
+comments, and in another order. First the rules that are reachable from
+`<start>`, then the constraints, then the code as it is run. The result has
+that text as `written`, and every item tells `at` which characters of it it
+is.
+
 As a library:
 
 ```python
-from fandango_coverage import lint_spec, measure, render_text
+from fandango_coverage import lint_spec, measure, render_html, render_text
 
 result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
 print(render_text(result), end="")
+page = render_html(result)  # what --html writes
 print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
 ```
 
@@ -145,6 +160,10 @@ reported as `<module>`.
   value (`r"[a-m]" | r"[k-z]"`): whether two regexes overlap is not decided.
 - Helper functions used only by generators appear uncovered.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
+- The written-out spec, and so the page, is only as good as Fandango prints
+  it: for now a group loses its parentheses and computed bounds show as
+  numbers. [Fandango #1054](https://github.com/fandango-fuzzer/fandango/pull/1054)
+  fixes that; nothing here has to change for it.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
 - Only unpickle trees you produced yourself: unpickling runs code.

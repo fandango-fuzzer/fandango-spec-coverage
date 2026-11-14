@@ -11,7 +11,7 @@ from helpers import parsed, spec_path
 
 def recorded(name, inputs):
     grammar, _, trees = parsed(name, inputs)
-    recorder = GrammarRecorder(reachable_rules(grammar))
+    recorder = GrammarRecorder(reachable_rules(grammar), {})
     for index, tree in enumerate(trees):
         assert recorder.record(tree, index) is None
     return recorder
@@ -65,6 +65,7 @@ def test_item_fields():
         "rounds": "none",
         "hits": 0,
         "first_tree": None,
+        "at": None,
     }
 
 
@@ -109,11 +110,11 @@ def test_a_repetition_takes_no_more_rounds_than_it_has_to():
 def test_nonterminal_items_are_the_reachable_ones_in_spec_order():
     items = recorded("list", ["[1]", "[1,2]"]).items()["nonterminals"]
     assert items == [
-        {"id": "<start>", "hits": 2, "first_tree": 0},
-        {"id": "<list>", "hits": 2, "first_tree": 0},
-        {"id": "<value>", "hits": 3, "first_tree": 0},
-        {"id": "<number>", "hits": 3, "first_tree": 0},
-        {"id": "<word>", "hits": 0, "first_tree": None},
+        {"id": "<start>", "hits": 2, "first_tree": 0, "at": None},
+        {"id": "<list>", "hits": 2, "first_tree": 0, "at": None},
+        {"id": "<value>", "hits": 3, "first_tree": 0, "at": None},
+        {"id": "<number>", "hits": 3, "first_tree": 0, "at": None},
+        {"id": "<word>", "hits": 0, "first_tree": None, "at": None},
     ]
 
 
@@ -148,7 +149,7 @@ def test_accepts_a_bit_only_as_that_bit():
 
 def rejected(grammar, tree):
     """Why the tree does not fit the grammar; nothing of it may have been counted."""
-    recorder = GrammarRecorder(reachable_rules(grammar))
+    recorder = GrammarRecorder(reachable_rules(grammar), {})
     reason = recorder.record(tree, 0)
     for items in recorder.items().values():
         assert not any(item["hits"] for item in items)
@@ -157,7 +158,7 @@ def rejected(grammar, tree):
 
 def test_record_accepts_a_fitting_tree():
     grammar, _, (tree,) = parsed("list", ["[1,[2]]"])
-    assert GrammarRecorder(reachable_rules(grammar)).record(tree, 0) is None
+    assert GrammarRecorder(reachable_rules(grammar), {}).record(tree, 0) is None
 
 
 def test_record_rejects_wrong_root():
@@ -218,6 +219,7 @@ def test_alternative_items():
             "alternative": text,
             "hits": 0,
             "first_tree": None,
+            "at": None,
         }
         for rule, number, text in [
             ("<value>", 1, "<number>"),

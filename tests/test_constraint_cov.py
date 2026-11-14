@@ -8,7 +8,7 @@ from helpers import parsed, spec_path
 
 def recorded(name, inputs):
     _, constraints, trees = parsed(name, inputs)
-    recorder = ConstraintRecorder(constraints)
+    recorder = ConstraintRecorder(constraints, {})
     for index, tree in enumerate(trees):
         recorder.record(tree, index)
     return recorder.items()
@@ -98,7 +98,7 @@ def test_repetition_bounds_are_checked_as_fandango_checks_them():
         """The counts for "<n> <x>{int(<n>)}" on the tree of "2xx", with some children only."""
         _, constraints, (tree,) = parsed("count", ["2xx"])
         tree.set_children(keep(tree.children))
-        recorder = ConstraintRecorder(constraints)
+        recorder = ConstraintRecorder(constraints, {})
         recorder.record(tree, 0)
         return rows(recorder.items())[0][2:]  # true, false, vacuous, state
 
@@ -116,7 +116,7 @@ def test_repetition_bounds_do_not_depend_on_where_the_spec_is(tmp_path):
     _, _, (tree,) = parsed("count", ["2xx"])
     (tmp_path / "elsewhere.fan").write_text(spec_path("count").read_text())
     _, constraints = load_spec(tmp_path / "elsewhere.fan")
-    recorder = ConstraintRecorder(constraints)
+    recorder = ConstraintRecorder(constraints, {})
     recorder.record(tree, 0)
     assert rows(recorder.items()) == [
         ("constraint 1", "repetition", 1, 0, 0, "only-true")
@@ -126,6 +126,6 @@ def test_repetition_bounds_do_not_depend_on_where_the_spec_is(tmp_path):
 def test_repetition_bounds_is_vacuous_without_that_repetition():
     _, constraints, _ = parsed("count", [])
     _, _, (other_tree,) = parsed("list", ["[1]"])
-    recorder = ConstraintRecorder(constraints)
+    recorder = ConstraintRecorder(constraints, {})
     recorder.record(other_tree, 0)
     assert rows(recorder.items()) == [("constraint 1", "repetition", 0, 0, 1, "never")]

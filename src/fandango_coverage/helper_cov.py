@@ -16,6 +16,7 @@ from coverage.python import PythonFileReporter
 from fandango.language.parse.spec import FandangoSpec
 
 from fandango_coverage.result import HelperBranchItem, HelperLineItem, Item
+from fandango_coverage.written import Written
 
 
 class _Region(TypedDict):
@@ -110,9 +111,9 @@ class HelperCoverage:
         self._coverage.switch_context(str(self._trees))
         self._trees += 1
 
-    def finish(self) -> dict[str, Sequence[Item]]:
+    def finish(self, written: Written) -> dict[str, Sequence[Item]]:
         """Stop measuring; return an item for every line and for every branch of the code,
-        under the names of these kinds in the result."""
+        under the names of these kinds in the result. The code is added to `written`."""
         self._coverage.stop()
         report_path = os.path.join(self._dir, "coverage.json")
         files: dict[str, _FileReport] = {}
@@ -151,6 +152,7 @@ class HelperCoverage:
 
             with open(path, encoding="utf-8") as file:
                 source = file.read().splitlines()
+            places = written.lines(["", *source])  # after an empty line; line n is at n
             regions = sorted(
                 by_name[name]["functions"].items(),
                 key=lambda region: (region[0] != "", region[1]["start_line"]),
@@ -167,6 +169,7 @@ class HelperCoverage:
                             "text": text,
                             "hits": hits[line],
                             "first_tree": first.get(line),
+                            "at": places[line],
                         }
                     )
                 for line, to in sorted(
@@ -182,6 +185,7 @@ class HelperCoverage:
                             "text": text,
                             "hits": hits[line, to],
                             "first_tree": first.get((line, to)),
+                            "at": places[line],
                         }
                     )
         return {"helper_lines": lines, "helper_branches": branches}
