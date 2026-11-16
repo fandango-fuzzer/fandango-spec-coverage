@@ -18,7 +18,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-fandango-fuzzer = { git = "https://github.com/fandango-fuzzer/fandango", branch = "feat/traceable-alternatives" }
+fandango-fuzzer = { git = "https://github.com/fandango-fuzzer/fandango" }
 
 [build-system]
 requires = ["hatchling"]
