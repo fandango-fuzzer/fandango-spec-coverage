@@ -50,6 +50,21 @@ def test_iter_trees_order_ids_and_filter(tmp_path):
     ]
 
 
+def test_iter_trees_reads_numbers_in_names_in_number_order(tmp_path):
+    (tree,) = parsed("list", ["[]"])[2]
+    names = [
+        "iter2/fandango-9999.pickle",
+        "iter2/fandango-10000.pickle",
+        "iter10/fandango-0000.pickle",
+    ]
+    for name in names:
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_bytes(pickle.dumps(tree))
+    assert [tree_id for tree_id, _ in iter_trees(tmp_path)] == [
+        f"{name}#0" for name in names
+    ]
+
+
 def test_iter_trees_reports_corrupt_file(tmp_path):
     (tmp_path / "bad.pickle").write_bytes(b"this is not a pickle")
     [(tree_id, error)] = list(iter_trees(tmp_path))

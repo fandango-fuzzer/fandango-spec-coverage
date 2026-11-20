@@ -28,13 +28,12 @@ def repetitions(name, inputs):
 
 
 def test_items_for_options_and_stars():
-    # Fandango prints (<value> ("," <value>)*)? without its parentheses.
     assert list(repetitions("list", [])) == [
-        "<list> repetition 1: <value> ',' <value>*?: none",
-        "<list> repetition 1: <value> ',' <value>*?: once",
-        "<list> repetition 2: ',' <value>*: none",
-        "<list> repetition 2: ',' <value>*: once",
-        "<list> repetition 2: ',' <value>*: many",
+        "<list> repetition 1: (<value> (',' <value>)*)?: none",
+        "<list> repetition 1: (<value> (',' <value>)*)?: once",
+        "<list> repetition 2: (',' <value>)*: none",
+        "<list> repetition 2: (',' <value>)*: once",
+        "<list> repetition 2: (',' <value>)*: many",
     ]
 
 
@@ -59,9 +58,9 @@ def test_computed_repetition_may_take_any_number_of_rounds():
 def test_item_fields():
     item = recorded("list", []).items()["repetitions"][2]
     assert item == {
-        "id": "<list> repetition 2: ',' <value>*: none",
+        "id": "<list> repetition 2: (',' <value>)*: none",
         "rule": "<list>",
-        "repetition": "',' <value>*",
+        "repetition": "(',' <value>)*",
         "rounds": "none",
         "hits": 0,
         "first_tree": None,
@@ -71,20 +70,20 @@ def test_item_fields():
 def test_rounds_are_counted_for_every_node():
     # The last tree has two lists, both with several values.
     assert repetitions("list", ["[]", "[1]", "[1,2]", "[1,2,[1,2,1]]"]) == {
-        "<list> repetition 1: <value> ',' <value>*?: none": (1, 0),
-        "<list> repetition 1: <value> ',' <value>*?: once": (4, 1),
+        "<list> repetition 1: (<value> (',' <value>)*)?: none": (1, 0),
+        "<list> repetition 1: (<value> (',' <value>)*)?: once": (4, 1),
         # In "[]" the inner repetition is not reached: it takes no rounds only in "[1]".
-        "<list> repetition 2: ',' <value>*: none": (1, 1),
-        "<list> repetition 2: ',' <value>*: once": (1, 2),
-        "<list> repetition 2: ',' <value>*: many": (2, 3),
+        "<list> repetition 2: (',' <value>)*: none": (1, 1),
+        "<list> repetition 2: (',' <value>)*: once": (1, 2),
+        "<list> repetition 2: (',' <value>)*: many": (2, 3),
     }
 
 
 def test_a_repetition_inside_another_counts_for_each_of_its_runs():
     # One node: two rounds of the outer repetition, with two <b> and then one.
     assert repetitions("rounds", ["abbab"]) == {
-        "<nested> repetition 1: <a> <b>*+: once": (0, None),
-        "<nested> repetition 1: <a> <b>*+: many": (1, 0),
+        "<nested> repetition 1: (<a> <b>*)+: once": (0, None),
+        "<nested> repetition 1: (<a> <b>*)+: many": (1, 0),
         "<nested> repetition 2: <b>*: none": (0, None),
         "<nested> repetition 2: <b>*: once": (1, 0),
         "<nested> repetition 2: <b>*: many": (1, 0),
@@ -280,9 +279,9 @@ def test_of_an_alternative_written_several_times_only_the_first_is_counted():
 def test_orders_of_a_permutation_are_alternatives():
     # Fandango turns [[<a> <b> <c>]] into nested alternations: first symbol, then the rest.
     assert [i for i in alternatives([]) if i.startswith("<shuffled>")] == [
-        "<shuffled> alternative 1: <a> (<b> <c> | <c> <b>)",
-        "<shuffled> alternative 2: <b> (<a> <c> | <c> <a>)",
-        "<shuffled> alternative 3: <c> (<a> <b> | <b> <a>)",
+        "<shuffled> alternative 1: <a> [[<b> <c>]]",
+        "<shuffled> alternative 2: <b> [[<a> <c>]]",
+        "<shuffled> alternative 3: <c> [[<a> <b>]]",
         "<shuffled> alternative 4: <b> <c>",
         "<shuffled> alternative 5: <c> <b>",
         "<shuffled> alternative 6: <a> <c>",
@@ -291,7 +290,7 @@ def test_orders_of_a_permutation_are_alternatives():
         "<shuffled> alternative 9: <b> <a>",
     ]
     assert used(["5cab"]) == [
-        "<shuffled> alternative 3: <c> (<a> <b> | <b> <a>)",
+        "<shuffled> alternative 3: <c> [[<a> <b>]]",
         "<shuffled> alternative 8: <a> <b>",
     ]
 

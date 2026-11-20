@@ -1,6 +1,7 @@
 """Load a Fandango spec and the pickled derivation trees of a directory."""
 
 import pickle
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -26,10 +27,18 @@ def load_spec(spec_path: str | Path) -> tuple[Grammar, list[Constraint]]:
     return grammar, [c for c in constraints if isinstance(c, Constraint)]
 
 
+def _in_number_order(path: Path) -> list[tuple[str | int, ...]]:
+    """Sort by the numbers in names, not by their digits: fandango-10000 after fandango-9999."""
+    return [
+        tuple(int(p) if i % 2 else p for i, p in enumerate(re.split(r"(\d+)", part)))
+        for part in path.parts
+    ]
+
+
 def iter_trees(tree_dir: str | Path) -> Iterator[tuple[str, DerivationTree | str]]:
     """Yield (tree_id, tree), or (tree_id, why it cannot be used), for every pickled object."""
     tree_dir = Path(tree_dir)
-    for path in sorted(tree_dir.rglob("*.pickle")):
+    for path in sorted(tree_dir.rglob("*.pickle"), key=_in_number_order):
         if not path.is_file():
             continue
         name = path.relative_to(tree_dir).as_posix()

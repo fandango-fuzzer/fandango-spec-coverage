@@ -57,7 +57,7 @@ def test_an_alternative_written_several_times_is_ambiguous_with_its_copies(ambig
 def test_orders_of_a_permutation_are_checked_like_other_alternatives(ambiguous):
     assert ambiguous("<shuffled>") == []  # the children tell every order apart
     # <a> <b> may be an order of the permutation or the second alternative.
-    assert ambiguous("<mixed>") == ["(<a> <b> | <b> <a>)", "<a> <b>", "<a> <b>"]
+    assert ambiguous("<mixed>") == ["[[<a> <b>]]", "<a> <b>", "<a> <b>"]
 
 
 def test_two_regexes_are_not_checked_against_each_other(ambiguous):
@@ -102,20 +102,20 @@ def test_a_repetition_in_an_ambiguous_alternative_is_ambiguous_too():
 def test_a_repetition_that_only_repeats_another_one_is_reported():
     warnings = lint(reachable_rules(load_spec(spec_path("roundabout"))[0]))
     # One warning each, and none about how many rounds these took.
-    # Fandango prints (<a>*)? as <a>*?. Not reported: (<a>{2})* and (<a> <b>*)*.
+    # Not reported: (<a>{2})* and (<a> <b>*)*.
     assert [
         w.replace(" only repeats a repetition; write ", " -> ") for w in warnings
     ] == [
-        "<r1>: the repetition <a>*? -> <a>* instead",
-        "<r2>: the repetition <a>+? -> <a>* instead",
-        "<r3>: the repetition <a>?* -> <a>* instead",
-        "<r4>: the repetition <a>+* -> <a>* instead",
-        "<r5>: the repetition <a>++ -> <a>+ instead",
-        "<r8>: the repetition <a> <b>+? -> (<a> <b>)* instead",
-        "<r9>: the repetition <a>?+?* -> <a>* instead",  # three inside each other
+        "<r1>: the repetition (<a>*)? -> <a>* instead",
+        "<r2>: the repetition (<a>+)? -> <a>* instead",
+        "<r3>: the repetition (<a>?)* -> <a>* instead",
+        "<r4>: the repetition (<a>+)* -> <a>* instead",
+        "<r5>: the repetition (<a>+)+ -> <a>+ instead",
+        "<r8>: the repetition ((<a> <b>)+)? -> (<a> <b>)* instead",
+        "<r9>: the repetition (((<a>?)+)?)* -> <a>* instead",  # three inside each other
     ]
     assert warnings[0] == (
-        "<r1>: the repetition <a>*? only repeats a repetition; write <a>* instead"
+        "<r1>: the repetition (<a>*)? only repeats a repetition; write <a>* instead"
     )
 
 

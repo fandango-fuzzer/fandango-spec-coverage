@@ -15,10 +15,9 @@ uv sync
 ```
 
 - A Fandango dependency compiles C, so a C compiler is needed.
-- Fandango is installed from the `feat/traceable-alternatives` branch on
-  GitHub, unpinned: `--format=pickle` is not in a PyPI release yet, and node
-  ids that depend only on a spec's contents (not on how its file is named)
-  are not in `main` yet.
+- Fandango is installed from `main` on GitHub: `--format=pickle`, and node
+  ids that depend only on a spec's contents (not on how its file is named),
+  are not in a PyPI release yet.
 - Whatever your spec imports must be installed in the same environment.
 
 ## Usage
@@ -99,8 +98,6 @@ repetition in it.
   with computed bounds (`<x>{int(<n>)}`) may take any number of rounds.
 - A repetition that is not reached takes no part: in `[]` the option took no
   rounds, and nothing is counted for the repetition in it.
-- The text of a repetition is as Fandango prints it, which drops the
-  parentheses of a group: the option above reads `<value> ',' <value>*?`.
 
 **Constraints.** Every node of every `where` constraint (conjunction,
 disjunction, forall, exists, and the comparison or expression
