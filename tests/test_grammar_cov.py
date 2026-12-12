@@ -409,3 +409,12 @@ def test_plain_paths_are_chains_of_nonterminals():
         "<list> → <value> → <number>",
     }
     assert list(covered) == ["alt_paths_2", "alt_paths_3", "paths_2", "paths_3"]
+
+
+def test_what_is_counted_for_a_length_does_not_depend_on_k():
+    deep = ["[[[[1]]]]"]
+    assert paths("list", deep, k=5)["alt_paths_3"] == paths("list", deep)["alt_paths_3"]
+    assert paths("list", deep, k=5)["paths_3"] == paths("list", deep)["paths_3"]
+    four = paths("list", deep, k=4)["alt_paths_4"]
+    assert four == paths("list", deep, k=6)["alt_paths_4"]
+    assert f"{ONCE} → <value> alternative 3: <list> → {ONCE} → {NUMBER}" in four

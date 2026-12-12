@@ -125,11 +125,16 @@ def test_cli_gain(groups, tmp_path, capsys):
 
 def test_cli_gain_refuses_what_it_cannot_compare(groups, tmp_path, capsys):
     measured(tmp_path, "list", [["[1]"]])  # 4.json
-    (tmp_path / "old.json").write_text('{"spec": "old.fan"}')
+    # A result of before there were paths: no k, and none of their kinds.
+    old = {k: v for k, v in groups[0][0].items() if k != "k" and "paths_" not in k}
+    old["summary"] = {k: v for k, v in old["summary"].items() if "paths_" not in k}
+    (tmp_path / "old.json").write_text(json.dumps(old))
+    (tmp_path / "other.json").write_text(json.dumps(gain(*groups)))  # not a result
     (tmp_path / "broken.json").write_text("{")
     for bad, said in [
         ("4.json", "written-out spec differs from"),
-        ("old.json", "written-out spec differs from"),
+        ("old.json", "k differs from"),
+        ("other.json", "other.json: not a result"),
         ("broken.json", "broken.json"),
         ("missing.json", "missing.json"),
     ]:
@@ -192,3 +197,22 @@ def test_cli_gain_writes_the_page(groups, tmp_path, capsys):
         == 0
     )
     assert out.read_text(encoding="utf-8") == render_gain_html(gain(*groups))
+
+
+def test_cli_gain_refuses_a_first_file_that_is_not_a_result(groups, tmp_path, capsys):
+    (tmp_path / "other.json").write_text(json.dumps(gain(*groups)))
+    args = [
+        "--of",
+        str(tmp_path / "other.json"),
+        "--over",
+        str(tmp_path / "other.json"),
+    ]
+    assert main(["gain", *args]) == 1
+    assert "other.json: not a result" in capsys.readouterr().err
+
+
+def test_cli_gain_takes_an_option_several_times(groups, tmp_path, capsys):
+    files = [str(tmp_path / f"{n}.json") for n in range(4)]
+    args = ["--of", files[0], "--of", files[1], "--over", files[2], "--over", files[3]]
+    assert main(["gain", *args]) == 0
+    assert capsys.readouterr().out == render_gain_text(gain(*groups))

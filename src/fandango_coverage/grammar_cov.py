@@ -79,7 +79,7 @@ class GrammarRecorder:
         chain = (*above, step)
         for length in range(2, min(self._k, len(chain)) + 1):
             paths[kind, chain[-length:]] = None
-        return chain[len(chain) - (self._k - 1) :]
+        return chain[max(0, len(chain) - (self._k - 1)) :]
 
     def record(self, tree: DerivationTree, tree_index: int) -> str | None:
         """Count the tree. If it does not fit the grammar, count nothing and return why."""

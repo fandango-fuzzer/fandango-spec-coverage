@@ -77,12 +77,18 @@ def _gain(argv: list[str]) -> int:
         description="Report what the results given with --of cover that those "
         "given with --over do not. A result is what --json writes.",
     )
-    parser.add_argument(
-        "--of", nargs="+", required=True, metavar="FILE", help="the results in question"
-    )
-    parser.add_argument(
-        "--over", nargs="+", required=True, metavar="FILE", help="the baseline"
-    )
+    for option, group in (
+        ("--of", "the results in question"),
+        ("--over", "the baseline"),
+    ):
+        parser.add_argument(
+            option,
+            nargs="+",
+            action="extend",  # given several times, all of them count
+            required=True,
+            metavar="FILE",
+            help=group,
+        )
     parser.add_argument("--json", metavar="FILE", help="also write the gain as JSON")
     parser.add_argument(
         "--html",
@@ -95,7 +101,10 @@ def _gain(argv: list[str]) -> int:
         try:
             with open(name, encoding="utf-8") as file:
                 results[name] = json.load(file)
-            if not isinstance(results[name], dict):
+            if not (
+                isinstance(results[name], dict)
+                and {"written", "summary"} <= results[name].keys()
+            ):
                 raise ValueError("not a result")
         except (OSError, ValueError) as exc:
             print(f"fandango-coverage: {name}: {exc}", file=sys.stderr)
