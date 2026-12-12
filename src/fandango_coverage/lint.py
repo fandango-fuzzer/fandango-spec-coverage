@@ -9,6 +9,7 @@ rule both with and without it: `lint` warns about those.
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from typing import NamedTuple
 
 from fandango.language.grammar.grammar import Grammar
 from fandango.language.grammar.nodes.alternative import Alternative
@@ -30,7 +31,40 @@ from fandango.language.tree_value import TreeValueType
 # What a run can pass: an alternative (its number), or a repetition taking some
 # rounds (its number, and 0, 1, or 2 for two or more rounds).
 Mark = int | tuple[int, int]
-Run = tuple[int, frozenset[Mark]]  # a state, and the marks passed on the way
+ENTER = "enter"  # the label of a move into an alternative, or into a repetition with a choice
+
+
+class Choice(NamedTuple):
+    """A choice made in a node: an alternative used, or a repetition taking some rounds."""
+
+    mark: Mark
+    # the choices and the children (by position) directly under it, in order
+    under: "list[Choice | int]"
+
+
+Read = list[Choice | int]  # the choices and children under no choice, in order
+
+
+class Passed(NamedTuple):
+    """The labels of the moves a run took, the last one first."""
+
+    label: Symbol | Mark | str
+    before: "Passed | None"
+
+
+Run = tuple[int, Passed | None]  # a state, and what was passed on the way
+
+
+def marks(read: Read) -> set[Mark]:
+    """Every mark in what was read, however deep."""
+    found: set[Mark] = set()
+    todo = list(read)
+    while todo:
+        part = todo.pop()
+        if isinstance(part, Choice):
+            found.add(part.mark)
+            todo.extend(part.under)
+    return found
 
 
 def accepts(rule_terminal: Terminal, leaf_terminal: Terminal) -> bool:
@@ -95,10 +129,11 @@ class Rule:
     """The rule of a nonterminal, as a nondeterministic automaton that reads the children of a node.
 
     States are numbers; 0 is the start. A move carries the symbol of the child
-    it reads, the mark it passes (an alternative it enters, a repetition it
-    leaves after some rounds), or None. The moves of a state are in order of
-    preference: an earlier alternative before a later one, leaving a repetition
-    before one more round of it.
+    it reads, ENTER where a choice begins, the mark it passes where the choice
+    ends (an alternative it leaves, a repetition it leaves after some rounds),
+    or None. The moves of a state are in order of preference: an earlier
+    alternative before a later one, leaving a repetition before one more round
+    of it.
     """
 
     def __init__(self, rule: Node, symbols: list[Symbol]) -> None:
@@ -107,7 +142,7 @@ class Rule:
         self._alternative = {id(node): n for n, node in enumerate(self.alternatives)}
         self._repetition = {id(node): n for n, node in enumerate(self.repetitions)}
         self._terminals = [s for s in symbols if isinstance(s, Terminal)]
-        self._moves: list[list[tuple[Symbol | Mark | None, int]]] = [[]]
+        self._moves: list[list[tuple[Symbol | Mark | str | None, int]]] = [[]]
         self._end = self._build(rule, 0)
         # The symbols that one child can count as, as far as known: a literal is such a child.
         self._kinds = {self._kind(t) for t in self._terminals if not t.is_regex}
@@ -127,8 +162,8 @@ class Rule:
             for alternative in node.alternatives:
                 inside = self._state()
                 mark = self._alternative[id(alternative)]
-                self._moves[start].append((mark, inside))
-                self._moves[self._build(alternative, inside)].append((None, end))
+                self._moves[start].append((ENTER, inside))
+                self._moves[self._build(alternative, inside)].append((mark, end))
             return end
         if isinstance(node, Concatenation):
             for part in node.nodes:
@@ -140,6 +175,10 @@ class Rule:
             choice = len(rounds(node)) > 1  # otherwise there is nothing to mark
             # Without a limit, rounds beyond the last one built are all "two or more".
             last = max(low, 2) if high is None else high
+            if choice:
+                entered = self._state()
+                self._moves[start].append((ENTER, entered))
+                start = entered
             end = self._state()
             for done in range(last + 1):
                 state = start
@@ -161,15 +200,15 @@ class Rule:
 
     def _free(
         self, runs: Iterable[Run]
-    ) -> tuple[list[tuple[Symbol, Run]], frozenset[Mark] | None]:
+    ) -> tuple[list[tuple[Symbol, Run]], dict[int, Passed | None]]:
         """Follow the moves that read no child, in order of preference.
 
         Returns the moves that read a child, as the symbol read and the run after
-        it, and the marks of the preferred run that reaches the end, if any does.
+        it, and for every state reached what the preferred run to it passed.
         Of the runs that reach a state, only the preferred one goes on.
         """
         reading: list[tuple[Symbol, Run]] = []
-        found: dict[int, frozenset[Mark]] = {}
+        found: dict[int, Passed | None] = {}
         # What is left to do, the next on top: read a child (the symbol), or visit a state.
         todo: list[tuple[Symbol | None, Run]] = [
             (None, run) for run in reversed(list(runs))
@@ -181,26 +220,43 @@ class Rule:
             elif state not in found:
                 found[state] = passed
                 for label, target in reversed(self._moves[state]):
-                    if isinstance(label, Symbol):
-                        todo.append((label, (target, passed)))
-                    else:
-                        marks = passed if label is None else passed | {label}
-                        todo.append((None, (target, marks)))
-        return reading, found.get(self._end)
+                    after = passed if label is None else Passed(label, passed)
+                    read = label if isinstance(label, Symbol) else None
+                    todo.append((read, (target, after)))
+        return reading, found
 
-    def read(self, children: Sequence[Symbol]) -> frozenset[Mark] | None:
+    def read(self, children: Sequence[Symbol]) -> Read | None:
         """How the rule produced children of these symbols, or None if it cannot.
 
-        Returns the alternatives used and the rounds its repetitions took. If
-        the children fit in several ways, the preferred one counts.
+        Returns the alternatives used and the rounds its repetitions took, each
+        with what is under it. If the children fit in several ways, the
+        preferred one counts.
         """
         kinds = [self._kind(child) for child in children]
-        reading, at_end = self._free([(0, frozenset())])
+        reading, found = self._free([(0, None)])
         for kind in kinds:
-            reading, at_end = self._free(
+            reading, found = self._free(
                 run for symbol, run in reading if symbol in kind
             )
-        return at_end
+        if self._end not in found:
+            return None
+        labels = []
+        passed = found[self._end]
+        while passed is not None:
+            labels.append(passed.label)
+            passed = passed.before
+        inside: list[Read] = [[]]  # what is being read into, the innermost last
+        position = 0
+        for label in reversed(labels):
+            if isinstance(label, Symbol):  # a child
+                inside[-1].append(position)
+                position += 1
+            elif isinstance(label, str):  # ENTER
+                inside.append([])
+            else:
+                under = inside.pop()
+                inside[-1].append(Choice(label, under))
+        return inside[0]
 
     def ambiguous(self) -> list[Mark]:
         """The marks that some children fit the rule both with and without.

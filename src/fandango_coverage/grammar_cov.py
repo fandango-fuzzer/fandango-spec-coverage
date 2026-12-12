@@ -6,7 +6,7 @@ from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.symbols.symbol import Symbol
 from fandango.language.tree import DerivationTree
 
-from fandango_coverage.lint import Mark, Rule, rounds
+from fandango_coverage.lint import Mark, Rule, marks, rounds
 from fandango_coverage.result import AlternativeItem, Item, RepetitionItem
 
 ROUNDS = ("none", "once", "many")
@@ -75,11 +75,11 @@ class GrammarRecorder:
             rule = self._rules.get(node.symbol)
             if rule is None:
                 return f"{node.symbol.format_as_spec()} is not defined in the grammar"
-            marks = rule.read([child.symbol for child in node.children])
-            if marks is None:
+            read = rule.read([child.symbol for child in node.children])
+            if read is None:
                 return f"{node.symbol.format_as_spec()} has children that do not fit its rule"
             hit.append(self._nonterminals[node.symbol])
-            hit.extend(self._marked[node.symbol][mark] for mark in marks)
+            hit.extend(self._marked[node.symbol][mark] for mark in marks(read))
             stack.extend(reversed(node.children))
         for item in hit:
             item["hits"] += 1
