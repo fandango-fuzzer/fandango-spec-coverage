@@ -1,14 +1,17 @@
 import json
+import re
 
 import pytest
 
 from fandango_coverage import SpecCoverage
 from fandango_coverage.cli import main
 from fandango_coverage.gain import mismatch
-from helpers import measure, parsed, spec_path, write_pickles
+from fandango_coverage.html import CASES, MARKER
+from helpers import Page, measure, parsed, spec_path, write_pickles
 
 gain = SpecCoverage.gain
 render_gain_text = SpecCoverage.render_gain_text
+render_gain_html = SpecCoverage.render_gain_html
 
 
 def measured(tmp_path, name, groups, k=3):
@@ -143,3 +146,49 @@ def test_cli_gain_refuses_what_it_cannot_compare(groups, tmp_path, capsys):
             == 1
         )
         assert said in capsys.readouterr().err
+
+
+def test_gain_page_colors_by_case(groups):
+    page = Page(render_gain_html(gain(*groups)))
+    spans = {}
+    for style, title, text in page.spans:
+        spans.setdefault(text, []).append((style, title))
+    assert spans["'1'"] == [
+        (
+            CASES["B only"],
+            "B only (A: 0 of 2 runs, B: 2 of 2 runs): <num> alternative 1: '1'",
+        )
+    ]
+    assert spans["'3'"] == [
+        (
+            CASES["A only"],
+            "A only (A: 1 of 2 runs, B: 0 of 2 runs): <num> alternative 3: '3'",
+        )
+    ]
+    assert spans["'b'"] == [
+        (
+            CASES["neither"],
+            "neither (A: 0 of 2 runs, B: 0 of 2 runs): <word> alternative 2: 'b'",
+        )
+    ]
+    assert spans["'a'"][0][0] == CASES["both"]
+    none = (
+        "A only (A: 1 of 2 runs, B: 0 of 2 runs): <start> repetition 1: <item>*: none"
+    )
+    assert (f"{MARKER};{CASES['A only']}", none) in spans["none"]
+    false = "A only (A: 1 of 2 runs, B: 0 of 2 runs): constraint 2 / or / operand 1: str(<start>) != '3': false"
+    assert (f"{MARKER};{CASES['A only']}", false) in spans["false"]
+    assert render_gain_text(gain(*groups)) in page.text
+    markers = rf'<span style="{re.escape(MARKER)}[^>]*>[^<]*</span>'
+    without = Page(re.sub(markers, "", render_gain_html(gain(*groups))))
+    assert gain(*groups)["written"] in without.text
+
+
+def test_cli_gain_writes_the_page(groups, tmp_path, capsys):
+    out = tmp_path / "gain.html"
+    files = [str(tmp_path / f"{n}.json") for n in range(4)]
+    assert (
+        main(["gain", "--of", *files[:2], "--over", *files[2:], "--html", str(out)])
+        == 0
+    )
+    assert out.read_text(encoding="utf-8") == render_gain_html(gain(*groups))

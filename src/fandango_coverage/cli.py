@@ -1,5 +1,6 @@
 """Command line: fandango-coverage SPEC TREE_DIR [-j N] [-k N] [--json FILE] [--html FILE],
-fandango-coverage --lint SPEC, or fandango-coverage gain --of FILE... --over FILE... [--json FILE]."""
+fandango-coverage --lint SPEC, or
+fandango-coverage gain --of FILE... --over FILE... [--json FILE] [--html FILE]."""
 
 import argparse
 import json
@@ -83,6 +84,11 @@ def _gain(argv: list[str]) -> int:
         "--over", nargs="+", required=True, metavar="FILE", help="the baseline"
     )
     parser.add_argument("--json", metavar="FILE", help="also write the gain as JSON")
+    parser.add_argument(
+        "--html",
+        metavar="FILE",
+        help="also write the spec as a page, each part colored by which group covers it",
+    )
     args = parser.parse_args(argv)
     results = {}
     for name in (*args.of, *args.over):
@@ -107,6 +113,9 @@ def _gain(argv: list[str]) -> int:
     if args.json:
         with open(args.json, "w", encoding="utf-8") as file:
             file.write(json.dumps(found, indent=2))
+    if args.html:
+        with open(args.html, "w", encoding="utf-8") as file:
+            file.write(SpecCoverage.render_gain_html(found))
     return 0
 
 

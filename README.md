@@ -85,7 +85,7 @@ constraint).
 Measure each run once, with `--json`, then compare the results:
 
 ```
-uv run fandango-coverage gain --of a1.json a2.json --over b1.json b2.json --json gain.json
+uv run fandango-coverage gain --of a1.json a2.json --over b1.json b2.json --json gain.json --html gain.html
 ```
 
 `--of` takes the results of the runs in question (A), `--over` those of the
@@ -114,6 +114,11 @@ Alt-paths of 2    30.0%       n/a       2       1     4
 - The results have to be of the same spec, written out by the same
   Fandango, and measured with the same `-k`; otherwise nothing is compared.
 
+`--html` writes the spec as a page like the one above, with the table on
+top and each part or marker colored by which group covers it: red for
+neither, yellow for A only, blue for B only, green for both. Pointing at
+one says in how many results of each group it was covered.
+
 ### As a library
 
 All there is belongs to one class:
@@ -132,6 +137,7 @@ page = SpecCoverage.render_html(result)  # what --html writes
 
 found = SpecCoverage.gain([result], [other])  # other: the result of other trees
 print(SpecCoverage.render_gain_text(found), end="")  # what gain prints
+page = SpecCoverage.render_gain_html(found)  # what gain --html writes
 ```
 
 What needs the spec is a method, what only needs results is a static

@@ -1,4 +1,5 @@
-"""The written-out spec as a page, each part colored by how often a result covers it."""
+"""The written-out spec as a page, each part colored by how often a result covers
+it, or by which of two groups of results do."""
 
 import math
 from collections.abc import Iterable
@@ -6,8 +7,9 @@ from html import escape
 from typing import NamedTuple
 
 from fandango_coverage.entries import entries
+from fandango_coverage.gain import render_gain_text
 from fandango_coverage.report import render_text
-from fandango_coverage.result import Result
+from fandango_coverage.result import Gain, Result
 
 NEVER = "background:#d03b3b;color:#fff"
 # From covered once to covered most often: one blue, from light to dark.
@@ -20,6 +22,14 @@ SHADES = [
     "background:#184f95;color:#fff",
     "background:#0d366b;color:#fff",
 ]
+# By which of two groups of results something is covered: told apart also
+# with the common forms of color blindness.
+CASES = {
+    "neither": "background:#e05a52;color:#000",
+    "A only": "background:#f0b90f;color:#000",
+    "B only": "background:#6da7ec;color:#000",
+    "both": "background:#86e09a;color:#000",
+}
 WHITE = "background:#fff;color:#000"  # a part that only has markers
 MARKER = "font-size:9.5px;border-radius:3px;padding:1px 4px;margin-left:3px;box-shadow:0 0 0 1px #fff"
 
@@ -127,4 +137,31 @@ def render_html(result: Result) -> str:
     return (
         f'<!doctype html><meta charset="utf-8"><title>{escape(result["spec"])}</title>'
         f"<pre>{escape(summary)}\n\n{legend}\n\n{marker_legend()}\n\n{page}</pre>\n"
+    )
+
+
+def render_gain_html(gain: Gain) -> str:
+    """The spec as a page. Every entry shows which of the two groups cover it;
+    pointing at it says what it is, and how many results of each group cover it."""
+    page = spec_html(
+        gain["written"],
+        [
+            Drawn(
+                (at[0], at[1]),
+                entry["label"],
+                entry["owns"],
+                CASES[entry["case"]],
+                f"{entry['case']} (A: {entry['of']} of {gain['of']} runs, "
+                f"B: {entry['over']} of {gain['over']} runs): {entry['id']}",
+            )
+            for entry in gain["entries"]
+            if (at := entry["at"]) is not None
+        ],
+    )
+    legend = " ".join(
+        f'<span style="{colors}"> {case} </span>' for case, colors in CASES.items()
+    )
+    return (
+        f'<!doctype html><meta charset="utf-8"><title>gain: {escape(gain["spec"])}</title>'
+        f"<pre>{escape(render_gain_text(gain))}\n{legend}\n\n{marker_legend()}\n\n{page}</pre>\n"
     )

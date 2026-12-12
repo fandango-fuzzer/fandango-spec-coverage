@@ -12,7 +12,7 @@ from fandango_coverage.constraint_cov import STATES, ConstraintRecorder
 from fandango_coverage.gain import gain, render_gain_text
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
-from fandango_coverage.html import render_html
+from fandango_coverage.html import render_gain_html, render_html
 from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
@@ -147,6 +147,7 @@ class SpecCoverage:
     render_html = staticmethod(render_html)
     gain = staticmethod(gain)
     render_gain_text = staticmethod(render_gain_text)
+    render_gain_html = staticmethod(render_gain_html)
 
     @staticmethod
     def merge(results: Sequence[Result]) -> Result:

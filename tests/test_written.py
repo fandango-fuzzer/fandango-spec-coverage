@@ -1,12 +1,11 @@
 import re
-from html.parser import HTMLParser
 
 import pytest
 
 from fandango_coverage import SpecCoverage
 from fandango_coverage.cli import main
 from fandango_coverage.html import MARKER, NEVER, SHADES, WHITE
-from helpers import SPECS, measure, parsed, spec_path, write_pickles
+from helpers import SPECS, Page, measure, parsed, spec_path, write_pickles
 
 render_html = SpecCoverage.render_html
 
@@ -53,31 +52,6 @@ def test_computed_bounds_are_at_their_repetition(tmp_path):
     (bounds,) = result["constraints"]
     assert bounds["at"] == result["repetitions"][0]["at"]
     assert written_at(result, bounds) == result["repetitions"][0]["repetition"]
-
-
-class Page(HTMLParser):
-    """The text of a page, and the (style, title, text) of every span in it."""
-
-    def __init__(self, page):
-        super().__init__()
-        self.text = ""
-        self.spans = []
-        self._open = []
-        self.feed(page)
-        self.close()
-        assert not self._open
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "span":
-            self._open.append((dict(attrs), len(self.text)))
-
-    def handle_endtag(self, tag):
-        if tag == "span":
-            attrs, start = self._open.pop()
-            self.spans.append((attrs["style"], attrs.get("title"), self.text[start:]))
-
-    def handle_data(self, data):
-        self.text += data
 
 
 @pytest.fixture
