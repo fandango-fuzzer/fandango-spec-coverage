@@ -35,29 +35,40 @@ def _in_number_order(path: Path) -> list[tuple[str | int, ...]]:
     ]
 
 
+def tree_files(tree_dir: str | Path) -> list[tuple[str, Path]]:
+    """The *.pickle files under tree_dir, each with its name, in the order they are read."""
+    tree_dir = Path(tree_dir)
+    return [
+        (path.relative_to(tree_dir).as_posix(), path)
+        for path in sorted(tree_dir.rglob("*.pickle"), key=_in_number_order)
+        if path.is_file()
+    ]
+
+
+def read_trees(name: str, path: Path) -> Iterator[tuple[str, DerivationTree | str]]:
+    """Yield (tree_id, tree), or (tree_id, why it cannot be used), for every object pickled in a file."""
+    try:
+        file = open(path, "rb")
+    except OSError as exc:
+        yield f"{name}#0", f"cannot read: {exc}"
+        return
+    with file:
+        index = 0
+        while file.peek(1):
+            tree_id = f"{name}#{index}"
+            index += 1
+            try:
+                obj = pickle.load(file)
+            except Exception as exc:
+                yield tree_id, f"cannot unpickle: {exc}"
+                break
+            if isinstance(obj, DerivationTree):
+                yield tree_id, obj
+            else:
+                yield tree_id, f"not a derivation tree: {type(obj).__name__}"
+
+
 def iter_trees(tree_dir: str | Path) -> Iterator[tuple[str, DerivationTree | str]]:
     """Yield (tree_id, tree), or (tree_id, why it cannot be used), for every pickled object."""
-    tree_dir = Path(tree_dir)
-    for path in sorted(tree_dir.rglob("*.pickle"), key=_in_number_order):
-        if not path.is_file():
-            continue
-        name = path.relative_to(tree_dir).as_posix()
-        try:
-            file = open(path, "rb")
-        except OSError as exc:
-            yield f"{name}#0", f"cannot read: {exc}"
-            continue
-        with file:
-            index = 0
-            while file.peek(1):
-                tree_id = f"{name}#{index}"
-                index += 1
-                try:
-                    obj = pickle.load(file)
-                except Exception as exc:
-                    yield tree_id, f"cannot unpickle: {exc}"
-                    break
-                if isinstance(obj, DerivationTree):
-                    yield tree_id, obj
-                else:
-                    yield tree_id, f"not a derivation tree: {type(obj).__name__}"
+    for name, path in tree_files(tree_dir):
+        yield from read_trees(name, path)

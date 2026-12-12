@@ -1,17 +1,21 @@
-"""Coverage of a Fandango spec by a set of pickled derivation trees."""
+"""Coverage of a Fandango spec by a set of derivation trees."""
 
+import copy
 import logging
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
-from fandango_coverage.constraint_cov import ConstraintRecorder
+from fandango.language.tree import DerivationTree
+
+from fandango_coverage.constraint_cov import STATES, ConstraintRecorder
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
 from fandango_coverage.html import render_html
 from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
-from fandango_coverage.result import Result, TreeNote
+from fandango_coverage.result import ConstraintItem, Item, Result, TreeNote
 from fandango_coverage.written import Written
 
 __all__ = [
@@ -19,6 +23,7 @@ __all__ = [
     "SpecError",
     "lint_spec",
     "measure",
+    "merge",
     "render_html",
     "render_text",
 ]
@@ -35,10 +40,54 @@ def lint_spec(spec_path: str | Path) -> list[str]:
         raise SpecError(f"{spec_path}: {exc}") from exc
 
 
-def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
-    """Measure how much of the spec the pickled trees under tree_dir cover; returns a plain dict."""
-    if not Path(tree_dir).is_dir():
-        raise NotADirectoryError(f"{tree_dir} is not a directory")
+def _summary(
+    items: Mapping[str, Sequence[Item]], constraint_items: Sequence[ConstraintItem]
+) -> dict[str, dict[str, int]]:
+    """How many of the items of each kind are covered."""
+    return {
+        **{
+            kind: {
+                "covered": sum(1 for item in of_kind if item["hits"]),
+                "total": len(of_kind),
+            }
+            for kind, of_kind in items.items()
+        },
+        "constraints": {
+            "exercised": sum(1 for c in constraint_items if c["state"] != "never"),
+            # A constraint that every tree of the spec fulfils only has to be seen true.
+            "fully_covered": sum(
+                1
+                for c in constraint_items
+                if c["true"] and (c["must_hold"] or c["false"])
+            ),
+            "total": len(constraint_items),
+        },
+    }
+
+
+def measure(
+    spec_path: str | Path, trees: str | Path | Iterable[DerivationTree]
+) -> Result:
+    """Measure how much of the spec the trees cover; returns a plain dict.
+
+    `trees` is a directory of pickled trees, or the trees themselves. This runs
+    in one process, and not twice at a time in it: to measure in parallel, measure
+    parts of the trees in processes of their own and `merge` the results.
+    """
+    if isinstance(trees, str | Path):
+        if not Path(trees).is_dir():
+            raise NotADirectoryError(f"{trees} is not a directory")
+        return _measure(spec_path, iter_trees(trees))
+    # A tree that is in no file goes by its position.
+    return _measure(
+        spec_path, ((str(position), tree) for position, tree in enumerate(trees))
+    )
+
+
+def _measure(
+    spec_path: str | Path, trees: Iterable[tuple[str, DerivationTree | str]]
+) -> Result:
+    """Measure trees that come with their ids; in place of a tree may be why it cannot be used."""
     used = 0
     skipped: list[TreeNote] = []
     failed: list[TreeNote] = []
@@ -59,7 +108,7 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
         for warning in lint(rules):
             log.warning("%s: %s", spec_path, warning)
         grammar_recorder = GrammarRecorder(rules, written.places)
-        for tree_id, tree in iter_trees(tree_dir):
+        for tree_id, tree in trees:
             total += 1
             if isinstance(tree, str):
                 skip(tree_id, tree)
@@ -83,26 +132,40 @@ def measure(spec_path: str | Path, tree_dir: str | Path) -> Result:
         "spec": str(spec_path),
         "written": written.text,
         "trees": {"total": total, "used": used, "skipped": skipped, "failed": failed},
-        "summary": {
-            **{
-                kind: {
-                    "covered": sum(1 for item in of_kind if item["hits"]),
-                    "total": len(of_kind),
-                }
-                for kind, of_kind in items.items()
-            },
-            "constraints": {
-                "exercised": sum(1 for c in constraint_items if c["state"] != "never"),
-                # A constraint that every tree of the spec fulfils only has to be seen true.
-                "fully_covered": sum(
-                    1
-                    for c in constraint_items
-                    if c["true"] and (c["must_hold"] or c["false"])
-                ),
-                "total": len(constraint_items),
-            },
-        },
+        "summary": _summary(items, constraint_items),
         **items,
         "constraints": constraint_items,
     }
     return cast(Result, result)  # Result spells out the kinds of items
+
+
+def merge(results: Sequence[Result]) -> Result:
+    """Add up the results of consecutive parts of the trees of a spec, in their order.
+
+    The `first_*` positions count on through the parts. The results stay as they are.
+    Raises ValueError without results, or if they are not of the same written-out spec.
+    """
+    if not results:
+        raise ValueError("no results to merge")
+    whole = cast(dict[str, Any], copy.deepcopy(results[0]))
+    for result in results[1:]:
+        part = cast(Mapping[str, Any], result)
+        if part["written"] != whole["written"]:
+            raise ValueError("the results differ in their written-out spec")
+        before = whole["trees"]["used"]  # the trees used by the parts so far
+        for kind in whole["summary"]:
+            for item, more in zip(whole[kind], part[kind], strict=True):
+                for key, value in more.items():
+                    if key in ("hits", "true", "false", "vacuous"):
+                        item[key] += value
+                    elif key.startswith("first_") and item[key] is None:
+                        item[key] = None if value is None else before + value
+        for key in ("total", "used", "skipped", "failed"):
+            whole["trees"][key] += part["trees"][key]
+    for item in whole["constraints"]:
+        item["state"] = STATES[item["true"] > 0, item["false"] > 0]
+    whole["summary"] = _summary(
+        {kind: whole[kind] for kind in whole["summary"] if kind != "constraints"},
+        whole["constraints"],
+    )
+    return cast(Result, whole)
