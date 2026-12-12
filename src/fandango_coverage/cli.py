@@ -1,4 +1,4 @@
-"""Command line: fandango-coverage SPEC TREE_DIR [-j N] [--json FILE] [--html FILE], or fandango-coverage --lint SPEC."""
+"""Command line: fandango-coverage SPEC TREE_DIR [-j N] [-k N] [--json FILE] [--html FILE], or fandango-coverage --lint SPEC."""
 
 import argparse
 import json
@@ -16,27 +16,27 @@ from fandango_coverage.load import iter_trees, tree_files
 log = logging.getLogger("fandango_coverage")
 
 
-def _measure_files(spec: str, tree_dir: str, files: list[Path]) -> Result:
+def _measure_files(spec: str, k: int, tree_dir: str, files: list[Path]) -> Result:
     """What a worker does: read the trees of some of the files, and measure them."""
-    coverage = SpecCoverage(spec)
+    coverage = SpecCoverage(spec, k)
     coverage._add(iter_trees(tree_dir, files))
     return coverage.result()
 
 
-def _linted(spec: str) -> SpecCoverage:
+def _linted(spec: str, k: int) -> SpecCoverage:
     """The coverage of a spec, with what the linter has to say about it logged."""
-    coverage = SpecCoverage(spec)
+    coverage = SpecCoverage(spec, k)
     for warning in coverage.lint():
         log.warning("%s: %s", spec, warning)
     return coverage
 
 
-def _measure_with_workers(spec: str, tree_dir: str, workers: int) -> Result:
+def _measure_with_workers(spec: str, k: int, tree_dir: str, workers: int) -> Result:
     """Measure the trees of a directory, its files shared out among so many processes."""
     files = tree_files(tree_dir)
     workers = min(workers, len(files))
     if workers < 2:
-        coverage = _linted(spec)
+        coverage = _linted(spec, k)
     else:
         share = -(-len(files) // workers)  # rounded up
         parts = [files[first : first + share] for first in range(0, len(files), share)]
@@ -45,8 +45,10 @@ def _measure_with_workers(spec: str, tree_dir: str, workers: int) -> Result:
         with ProcessPoolExecutor(
             len(parts), get_context("spawn"), initializer=logging.disable
         ) as pool:
-            measuring = pool.map(_measure_files, repeat(spec), repeat(tree_dir), parts)
-            coverage = _linted(spec)  # the workers are busy meanwhile
+            measuring = pool.map(
+                _measure_files, repeat(spec), repeat(k), repeat(tree_dir), parts
+            )
+            coverage = _linted(spec, k)  # the workers are busy meanwhile
             results = list(measuring)
         try:
             result = SpecCoverage.merge(results)
@@ -84,6 +86,13 @@ def main(argv: list[str] | None = None) -> int:
         help="measure in N processes at a time (default: as many as there are cores)",
     )
     parser.add_argument(
+        "-k",
+        type=int,
+        default=3,
+        metavar="N",
+        help="count the paths of 2 to N choices that the trees cover (default: 3)",
+    )
+    parser.add_argument(
         "--json", metavar="FILE", help="also write the full result as JSON"
     )
     parser.add_argument(
@@ -104,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("tree_dir is required, unless --lint is given")
     if args.j is not None and args.j < 1:
         parser.error("-j must be at least 1")
+    if args.k < 1:
+        parser.error("-k must be at least 1")
 
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     try:
@@ -112,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
             print("".join(f"{args.spec}: {warning}\n" for warning in warnings), end="")
             return 1 if warnings else 0
         result = _measure_with_workers(
-            args.spec, args.tree_dir, args.j or os.cpu_count() or 1
+            args.spec, args.k, args.tree_dir, args.j or os.cpu_count() or 1
         )
     except (SpecError, OSError) as exc:
         print(f"fandango-coverage: {exc}", file=sys.stderr)

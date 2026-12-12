@@ -3,10 +3,29 @@
 from collections.abc import Mapping, Sequence
 from typing import cast
 
-from fandango_coverage.result import Item, Result
+from fandango_coverage.result import Count, Item, Result
+
+TITLES = {
+    "nonterminals": "Nonterminals",
+    "alternatives": "Alternatives",
+    "repetitions": "Repetitions",
+    "constraints": "Constraints",
+    "helper_lines": "Helper lines",
+    "helper_branches": "Helper branches",
+}
 
 
-def _ratio(covered: int, total: int) -> str:
+def title(kind: str) -> str:
+    """What a kind is called in a table; the paths of n steps are `alt_paths_<n>`."""
+    if kind in TITLES:
+        return TITLES[kind]
+    name, steps = kind.rsplit("_", 1)
+    return f"{'Alt-paths' if name == 'alt_paths' else 'Paths'} of {steps}"
+
+
+def _ratio(covered: int, total: int | None) -> str:
+    if total is None:
+        return f"{covered} covered"
     percent = f"{100 * covered / total:.1f}%" if total else "n/a"
     return f"{covered} / {total} ({percent})"
 
@@ -25,6 +44,11 @@ def render_text(result: Result) -> str:
         f"fully covered {_ratio(constraints['fully_covered'], constraints['total'])}",
         f"Helper code      lines {_ratio(**summary['helper_lines'])}, "
         f"branches {_ratio(**summary['helper_branches'])}",
+        *[
+            f"{title(kind):<17}{_ratio(**count)}"
+            for kind, count in cast(Mapping[str, Count], summary).items()
+            if kind not in TITLES
+        ],
     ]
 
     def section(heading: str, entries: list[str]) -> None:

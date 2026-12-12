@@ -19,9 +19,9 @@ def parsed(name, inputs):
     return grammar, constraints, trees
 
 
-def measure(spec, trees):
+def measure(spec, trees, k=3):
     """The result for the trees, all added at once."""
-    coverage = SpecCoverage(spec)
+    coverage = SpecCoverage(spec, k)
     coverage.add(trees)
     return coverage.result()
 

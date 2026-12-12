@@ -10,7 +10,7 @@ from typing import TypedDict
 
 class Count(TypedDict):
     covered: int
-    total: int
+    total: int | None  # None: not worked out, as for paths
 
 
 class ConstraintCount(TypedDict):
@@ -101,8 +101,13 @@ class ConstraintItem(TypedDict):
 
 
 class Result(TypedDict):
+    """Besides what is spelled out here, there is a kind `alt_paths_<n>` for every
+    n from 2 to k: a list of Item, of the paths that were covered only, with a
+    Count in the summary. A TypedDict cannot name keys that depend on k."""
+
     spec: str
     written: str
+    k: int  # the most steps of a path that was counted
     trees: Trees
     summary: Summary
     nonterminals: list[Item]

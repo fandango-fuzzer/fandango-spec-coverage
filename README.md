@@ -57,6 +57,9 @@ if at least one tree was used.
 The files are shared out among as many processes as there are cores, or as
 `-j N` tells. The result does not depend on that number.
 
+`-k N` sets how long the paths are that are counted (see Alt-paths below):
+those of 2 to N choices, 3 unless given. With `-k 1` none are.
+
 `--html` writes the spec as a page, each part colored by how often it was
 covered: red for never, then from light blue for once to dark blue for the
 most often, on a logarithmic scale. A part shows the least covered of its
@@ -137,6 +140,30 @@ repetition in it.
 - A repetition that is not reached takes no part: in `[]` the option took no
   rounds, and nothing is counted for the repetition in it.
 
+**Alt-paths.** Chains of choices on the way down a tree. A step is an
+alternative that was used or a repetition taking `none`, `once` or `many`
+rounds: the items above. One step follows another if it is the next choice
+below it on the same branch, in the same node or further down; nodes and
+rules that give no choice are skipped. In `[1]`, with the grammar above and
+`<value> ::= <number> | <list>`, these are the paths of two and of three
+steps:
+
+```
+option: once → star: none
+option: once → <value>: <number>
+<value>: <number> → <number>: '1'
+option: once → <value>: <number> → <number>: '1'
+```
+
+- A child that is under no choice of its own node goes on from the choice
+  above that node: in `<pair> ::= <item> ("," <item>)*` the first `<item>`
+  does, the others follow the repetition.
+- A path can start at any choice, and counts once for every tree it is in.
+- In the result, the `id` of a path is the ids of its steps joined by ` → `.
+- Only the paths that were covered are counted and listed, under
+  `alt_paths_<n>` for those of n steps. How many paths a spec allows is not
+  worked out, so there is no percentage.
+
 **Constraints.** Every node of every `where` constraint (conjunction,
 disjunction, forall, exists, and the comparison or expression
 leaves), plus the constraints Fandango generates for repetitions with
@@ -176,6 +203,8 @@ reported as `<module>`.
   alternative and repetition coverage are a guess: the first alternative that
   fits, and no more rounds than a repetition has to take. The linter reports
   these places.
+- Alt-paths are made of alternatives and repetitions, so they are a guess
+  in the same places.
 - The linter does not find two regexes of one rule that accept the same
   value (`r"[a-m]" | r"[k-z]"`): whether two regexes overlap is not decided.
 - Helper functions used only by generators appear uncovered.

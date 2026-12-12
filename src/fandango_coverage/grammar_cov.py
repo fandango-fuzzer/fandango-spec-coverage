@@ -1,4 +1,4 @@
-"""Nonterminal, alternative and repetition coverage of a grammar."""
+"""Nonterminal, alternative and repetition coverage of a grammar, and the paths of choices in its trees."""
 
 from collections.abc import Mapping, Sequence
 
@@ -6,7 +6,7 @@ from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.symbols.symbol import Symbol
 from fandango.language.tree import DerivationTree
 
-from fandango_coverage.lint import Mark, Rule, marks, rounds
+from fandango_coverage.lint import Choice, Mark, Rule, marks, rounds
 from fandango_coverage.result import AlternativeItem, Item, RepetitionItem
 
 ROUNDS = ("none", "once", "many")
@@ -14,10 +14,17 @@ ROUNDS = ("none", "once", "many")
 
 class GrammarRecorder:
     def __init__(
-        self, rules: Mapping[Symbol, Rule], places: Mapping[int, list[int]]
+        self,
+        rules: Mapping[Symbol, Rule],
+        places: Mapping[int, list[int]],
+        k: int = 3,
     ) -> None:
-        """`places` tells where a nonterminal or a node is written, by its id(): see written.py."""
+        """`places` tells where a nonterminal or a node is written, by its id(): see written.py.
+        `k` is the most steps of a path that is counted."""
         self._rules = rules
+        self._k = k
+        # the ids of the steps of a path that was covered -> its item
+        self._paths: dict[tuple[str, ...], Item] = {}
         self._nonterminals: dict[Symbol, Item] = {}
         self._alternatives: list[AlternativeItem] = []
         self._repetitions: list[RepetitionItem] = []
@@ -67,9 +74,13 @@ class GrammarRecorder:
         if tree.symbol != NonTerminal("<start>"):
             return f"root is {tree.symbol.format_as_spec()}, not <start>"
         hit: list[Item] = []
-        stack = [tree]
+        paths: dict[
+            tuple[str, ...], None
+        ] = {}  # those of this tree, in the order found
+        # A node, and the ids of the last choices above it: as many as a path can go on from.
+        stack: list[tuple[DerivationTree, tuple[str, ...]]] = [(tree, ())]
         while stack:
-            node = stack.pop()
+            node, above = stack.pop()
             if node.symbol.is_terminal:
                 continue
             rule = self._rules.get(node.symbol)
@@ -79,8 +90,31 @@ class GrammarRecorder:
             if read is None:
                 return f"{node.symbol.format_as_spec()} has children that do not fit its rule"
             hit.append(self._nonterminals[node.symbol])
-            hit.extend(self._marked[node.symbol][mark] for mark in marks(read))
-            stack.extend(reversed(node.children))
+            marked = self._marked[node.symbol]
+            hit.extend(marked[mark] for mark in marks(read))
+            # What was read, each part with the choices above it.
+            todo: list[tuple[Choice | int, tuple[str, ...]]] = [
+                (part, above) for part in read
+            ]
+            below = [above] * len(node.children)  # what is above each child
+            while todo:
+                part, chain = todo.pop()
+                if isinstance(part, int):
+                    below[part] = chain
+                    continue
+                chain = (*chain, marked[part.mark]["id"])
+                for length in range(2, min(self._k, len(chain)) + 1):
+                    paths[chain[-length:]] = None
+                chain = chain[len(chain) - (self._k - 1) :]
+                todo.extend((under, chain) for under in part.under)
+            stack.extend(reversed(list(zip(node.children, below, strict=True))))
+        for path in paths:
+            hit.append(
+                self._paths.setdefault(
+                    path,
+                    {"id": " → ".join(path), "hits": 0, "first_tree": None, "at": None},
+                )
+            )
         for item in hit:
             item["hits"] += 1
             if item["first_tree"] is None:
@@ -93,4 +127,13 @@ class GrammarRecorder:
             "nonterminals": list(self._nonterminals.values()),
             "alternatives": self._alternatives,
             "repetitions": self._repetitions,
+        }
+
+    def paths(self) -> dict[str, list[Item]]:
+        """The paths that were covered, under `alt_paths_<n>` for every n from 2 to k."""
+        return {
+            f"alt_paths_{length}": [
+                item for path, item in self._paths.items() if len(path) == length
+            ]
+            for length in range(2, self._k + 1)
         }
