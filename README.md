@@ -74,7 +74,7 @@ is.
 As a library:
 
 ```python
-from fandango_coverage import lint_spec, measure, merge, render_html, render_text
+from fandango_coverage import Measurement, lint_spec, measure, merge, render_html, render_text
 
 result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
 result = measure("spec.fan", trees)  # or the trees themselves, not from files
@@ -86,18 +86,26 @@ print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
 The layout of the result is described by the `TypedDict`s in
 `src/fandango_coverage/result.py`.
 
-`measure` runs in one process, and not twice at a time in it. To measure in
-parallel, measure parts of the trees in processes of their own, however you
-start them, and merge the results:
+To measure trees as they come, keep a `Measurement`. It loads the spec once:
 
 ```python
-result = merge([first, second, third])  # each from measure() on a part of the trees
+measurement = Measurement("spec.fan")
+measurement.add(trees)  # as often as there are more: trees, or a directory of them
+result = measurement.result()  # of all the trees so far; more may follow
+```
+
+`measure` is short for these three lines. Trees are measured in one thread of
+a process at a time. To measure in parallel, measure parts of the trees in
+processes of their own, however you start them, and merge the results:
+
+```python
+result = merge([first, second, third])  # each the result of a part of the trees
 ```
 
 `merge` adds up the results of consecutive parts, in their order, into what
 measuring all the trees at once gives. Only the names of trees that were in
-memory differ: such a tree goes by its position among those given to
-`measure`, so every part counts from 0. `merge` raises a `ValueError` for
+memory differ: such a tree goes by its position among those added to its
+measurement, so every part counts from 0. `merge` raises a `ValueError` for
 results that are not of the same written-out spec.
 
 To compare two runs, diff their JSON files. Every item has the position, among

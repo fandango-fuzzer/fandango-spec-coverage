@@ -11,9 +11,9 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from fandango_coverage import (
+    Measurement,
     Result,
     SpecError,
-    _measure,
     lint_spec,
     measure,
     merge,
@@ -27,7 +27,9 @@ log = logging.getLogger("fandango_coverage")
 
 def _measure_files(spec: str, tree_dir: str, files: list[Path]) -> Result:
     """What a worker does: read the trees of some of the files, and measure them."""
-    return _measure(spec, iter_trees(tree_dir, files))
+    measurement = Measurement(spec)
+    measurement._add(iter_trees(tree_dir, files))
+    return measurement.result()
 
 
 def _measure_with_workers(spec: str, tree_dir: str, workers: int) -> Result:

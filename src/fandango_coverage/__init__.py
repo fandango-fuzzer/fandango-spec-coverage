@@ -15,10 +15,11 @@ from fandango_coverage.html import render_html
 from fandango_coverage.lint import lint, reachable_rules
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
-from fandango_coverage.result import ConstraintItem, Item, Result, TreeNote
+from fandango_coverage.result import ConstraintItem, Item, Result, Trees
 from fandango_coverage.written import Written
 
 __all__ = [
+    "Measurement",
     "Result",
     "SpecError",
     "lint_spec",
@@ -65,78 +66,101 @@ def _summary(
     }
 
 
+class Measurement:
+    """How much of a spec the trees cover that were added so far.
+
+    The spec is loaded once. Trees are not added at the same time in two
+    threads of a process, to this or to another measurement.
+    """
+
+    def __init__(self, spec_path: str | Path) -> None:
+        self._spec = str(spec_path)
+        self._trees: Trees = {"total": 0, "used": 0, "skipped": [], "failed": []}
+        self._helpers = HelperCoverage()
+        with self._helpers:
+            grammar, constraints = load_spec(spec_path)
+            try:
+                rules = reachable_rules(grammar)
+                self._written = Written(grammar, rules, constraints)
+                self._constraints = ConstraintRecorder(
+                    constraints, self._written.places
+                )
+            except NotImplementedError as exc:
+                raise SpecError(f"{spec_path}: {exc}") from exc
+        self._text = self._written.text  # the spec without its code: see result()
+        for warning in lint(rules):
+            log.warning("%s: %s", spec_path, warning)
+        self._grammar = GrammarRecorder(rules, self._written.places)
+
+    def add(self, trees: str | Path | Iterable[DerivationTree]) -> None:
+        """Measure more trees: those pickled under a directory, or the trees themselves."""
+        if isinstance(trees, str | Path):
+            if not Path(trees).is_dir():
+                raise NotADirectoryError(f"{trees} is not a directory")
+            self._add(iter_trees(trees))
+        else:
+            # A tree that is in no file goes by its position among all that were added.
+            self._add(
+                (str(position), tree)
+                for position, tree in enumerate(trees, self._trees["total"])
+            )
+
+    def _add(self, trees: Iterable[tuple[str, DerivationTree | str]]) -> None:
+        """Measure trees that come with their ids; in place of a tree may be why it cannot be used."""
+        counted = self._trees
+        with self._helpers:
+            for tree_id, tree in trees:
+                counted["total"] += 1
+                if isinstance(tree, str):
+                    self._skip(tree_id, tree)
+                elif (
+                    reason := self._grammar.record(tree, counted["used"])
+                ) is not None:
+                    self._skip(tree_id, reason)
+                else:
+                    self._helpers.next_tree()
+                    try:
+                        self._constraints.record(tree, counted["used"])
+                    except Exception as exc:
+                        reason = f"{type(exc).__name__}: {exc}"
+                        log.warning("constraints failed on %s: %s", tree_id, reason)
+                        counted["failed"].append({"tree": tree_id, "reason": reason})
+                    counted["used"] += 1
+
+    def _skip(self, tree_id: str, reason: str) -> None:
+        log.warning("skipping %s: %s", tree_id, reason)
+        self._trees["skipped"].append({"tree": tree_id, "reason": reason})
+
+    def result(self) -> Result:
+        """The result for the trees that were added so far; a plain dict."""
+        self._written.text = self._text  # the code is written anew each time
+        # The items of each kind, under the name of the kind in the result
+        items = {**self._grammar.items(), **self._helpers.finish(self._written)}
+        constraint_items = self._constraints.items()
+        result = {
+            "spec": self._spec,
+            "written": self._written.text,
+            "trees": self._trees,
+            "summary": _summary(items, constraint_items),
+            **items,
+            "constraints": constraint_items,
+        }
+        # A copy: more trees may be added. Result spells out the kinds of items.
+        return cast(Result, copy.deepcopy(result))
+
+
 def measure(
     spec_path: str | Path, trees: str | Path | Iterable[DerivationTree]
 ) -> Result:
     """Measure how much of the spec the trees cover; returns a plain dict.
 
-    `trees` is a directory of pickled trees, or the trees themselves. This runs
-    in one process, and not twice at a time in it: to measure in parallel, measure
-    parts of the trees in processes of their own and `merge` the results.
+    `trees` is a directory of pickled trees, or the trees themselves. To measure
+    in parallel, measure parts of the trees in processes of their own and `merge`
+    the results.
     """
-    if isinstance(trees, str | Path):
-        if not Path(trees).is_dir():
-            raise NotADirectoryError(f"{trees} is not a directory")
-        return _measure(spec_path, iter_trees(trees))
-    # A tree that is in no file goes by its position.
-    return _measure(
-        spec_path, ((str(position), tree) for position, tree in enumerate(trees))
-    )
-
-
-def _measure(
-    spec_path: str | Path, trees: Iterable[tuple[str, DerivationTree | str]]
-) -> Result:
-    """Measure trees that come with their ids; in place of a tree may be why it cannot be used."""
-    used = 0
-    skipped: list[TreeNote] = []
-    failed: list[TreeNote] = []
-    total = 0
-
-    def skip(tree_id: str, reason: str) -> None:
-        log.warning("skipping %s: %s", tree_id, reason)
-        skipped.append({"tree": tree_id, "reason": reason})
-
-    with HelperCoverage() as helpers:
-        grammar, constraints = load_spec(spec_path)
-        try:
-            rules = reachable_rules(grammar)
-            written = Written(grammar, rules, constraints)
-            constraint_recorder = ConstraintRecorder(constraints, written.places)
-        except NotImplementedError as exc:
-            raise SpecError(f"{spec_path}: {exc}") from exc
-        for warning in lint(rules):
-            log.warning("%s: %s", spec_path, warning)
-        grammar_recorder = GrammarRecorder(rules, written.places)
-        for tree_id, tree in trees:
-            total += 1
-            if isinstance(tree, str):
-                skip(tree_id, tree)
-            elif (reason := grammar_recorder.record(tree, used)) is not None:
-                skip(tree_id, reason)
-            else:
-                helpers.next_tree()
-                try:
-                    constraint_recorder.record(tree, used)
-                except Exception as exc:
-                    reason = f"{type(exc).__name__}: {exc}"
-                    log.warning("constraints failed on %s: %s", tree_id, reason)
-                    failed.append({"tree": tree_id, "reason": reason})
-                used += 1
-
-        # The items of each kind, under the name of the kind in the result
-        items = {**grammar_recorder.items(), **helpers.finish(written)}
-
-    constraint_items = constraint_recorder.items()
-    result = {
-        "spec": str(spec_path),
-        "written": written.text,
-        "trees": {"total": total, "used": used, "skipped": skipped, "failed": failed},
-        "summary": _summary(items, constraint_items),
-        **items,
-        "constraints": constraint_items,
-    }
-    return cast(Result, result)  # Result spells out the kinds of items
+    measurement = Measurement(spec_path)
+    measurement.add(trees)
+    return measurement.result()
 
 
 def merge(results: Sequence[Result]) -> Result:
