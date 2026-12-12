@@ -54,6 +54,9 @@ This runs the linter too, and logs what it reports. Only files named
 read or do not fit the grammar are skipped and listed. The exit status is 0
 if at least one tree was used.
 
+The files are shared out among as many processes as there are cores, or as
+`-j N` tells. The result does not depend on that number.
+
 `--html` writes the spec as a page, each part colored by how often it was
 covered: red for never, then from light blue for once to dark blue for the
 most often, on a logarithmic scale. A part shows the least covered of its
@@ -68,19 +71,39 @@ comments, and in another order. First the rules that are reachable from
 that text as `written`, and every item tells `at` which characters of it it
 is.
 
-As a library:
+As a library, all there is belongs to one class:
 
 ```python
-from fandango_coverage import lint_spec, measure, render_html, render_text
+from fandango_coverage import SpecCoverage
 
-result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
-print(render_text(result), end="")
-page = render_html(result)  # what --html writes
-print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
+coverage = SpecCoverage("spec.fan")  # loads the spec, once
+print(coverage.lint())  # the linter's warnings, a list of strings
+coverage.add("trees/")  # the trees pickled under a directory
+coverage.add(trees)  # or the trees themselves; as often as there are more
+result = coverage.result()  # of all the trees so far: a plain dict, JSON-serialisable
+
+print(SpecCoverage.render_text(result), end="")
+page = SpecCoverage.render_html(result)  # what --html writes
 ```
 
-The layout of the result is described by the `TypedDict`s in
+What needs the spec is a method, what only needs results is a static
+function. Nothing is logged about the linter's warnings: ask for them. The
+layout of the result is described by the `TypedDict`s in
 `src/fandango_coverage/result.py`.
+
+Trees are measured in one thread of a process at a time. To measure in
+parallel, measure parts of the trees in processes of their own, however you
+start them, and merge the results:
+
+```python
+result = SpecCoverage.merge([first, second, third])  # each the result of a part of the trees
+```
+
+That adds up the results of consecutive parts, in their order, into what
+measuring all the trees at once gives. Only the names of trees that were in
+memory differ: such a tree goes by its position among those added to its
+`SpecCoverage`, so every part counts from 0. A `ValueError` is raised for
+results that are not of the same written-out spec.
 
 To compare two runs, diff their JSON files. Every item has the position, among
 the trees that were used, of the first one that covered it (`first_tree`, or
@@ -161,6 +184,9 @@ reported as `<module>`.
   (`[[<a> <b>]]`) one by one: on the page they count where the permutation is.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
+- Results cannot be merged if the spec's code calls `exec()` on strings that
+  only some of the trees lead to: each part then knows other code. The command
+  measures such a spec once more, in one process.
 - Only unpickle trees you produced yourself: unpickling runs code.
 
 ## Development

@@ -1,6 +1,7 @@
 import pickle
 from pathlib import Path
 
+from fandango_coverage import SpecCoverage
 from fandango_coverage.load import load_spec
 
 SPECS = Path(__file__).parent / "specs"
@@ -18,7 +19,16 @@ def parsed(name, inputs):
     return grammar, constraints, trees
 
 
-def write_pickles(directory, trees):
+def measure(spec, trees):
+    """The result for the trees, all added at once."""
+    coverage = SpecCoverage(spec)
+    coverage.add(trees)
+    return coverage.result()
+
+
+def write_pickles(directory, trees, names=None):
+    """One file for each tree: t000.pickle and so on, unless the names are given."""
     directory.mkdir(parents=True, exist_ok=True)
     for index, tree in enumerate(trees):
-        (directory / f"t{index:03d}.pickle").write_bytes(pickle.dumps(tree))
+        name = names[index] if names else f"t{index:03d}.pickle"
+        (directory / name).write_bytes(pickle.dumps(tree))

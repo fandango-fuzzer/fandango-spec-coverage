@@ -1,4 +1,4 @@
-"""The layout of a measure() result. These are plain dicts; the classes only describe them.
+"""The layout of a `SpecCoverage` result. These are plain dicts; the classes only describe them.
 
 `first_*` values are positions among the used trees, in the order they were read, or None.
 `at` tells where something is in `written`, the spec as Fandango writes it out:

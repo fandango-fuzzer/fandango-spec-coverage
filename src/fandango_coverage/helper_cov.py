@@ -3,7 +3,9 @@
 import builtins
 import json
 import os
+import shutil
 import tempfile
+import weakref
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
@@ -36,15 +38,14 @@ class _FileReport(TypedDict):
 
 
 class HelperCoverage:
-    """Measures the spec's Python code. The spec must be loaded inside the `with`."""
+    """Measures the spec's Python code, while inside its `with`: as often as need be.
+    The spec must be loaded inside one."""
 
-    def __enter__(self) -> Self:
-        self._tmp = tempfile.TemporaryDirectory()
-        self._dir = os.path.realpath(self._tmp.name)
+    def __init__(self) -> None:
+        self._dir = os.path.realpath(tempfile.mkdtemp())
+        weakref.finalize(self, shutil.rmtree, self._dir, True)
         self._execs: dict[str, str] = {}  # exec'd source -> its file
         self._trees = 0
-        self._original = FandangoSpec.run_code
-        FandangoSpec.run_code = self._patched_run_code(self._original)  # type: ignore[method-assign]
         self._coverage = coverage.Coverage(
             branch=True,
             data_file=None,
@@ -54,13 +55,16 @@ class HelperCoverage:
         )
         self._coverage.set_option("run:disable_warnings", ["no-data-collected"])
         self._coverage.set_option("run:core", "ctrace")  # we need dynamic contexts
+
+    def __enter__(self) -> Self:
+        self._original = FandangoSpec.run_code
+        FandangoSpec.run_code = self._patched_run_code(self._original)  # type: ignore[method-assign]
         self._coverage.start()
         return self
 
     def __exit__(self, *exc_info: object) -> None:
-        self._coverage.stop()  # does nothing after finish()
+        self._coverage.stop()
         FandangoSpec.run_code = self._original  # type: ignore[method-assign]
-        self._tmp.cleanup()
 
     def _write(self, name: str, text: str) -> str:
         path = os.path.join(self._dir, name)
@@ -112,9 +116,8 @@ class HelperCoverage:
         self._trees += 1
 
     def finish(self, written: Written) -> dict[str, Sequence[Item]]:
-        """Stop measuring; return an item for every line and for every branch of the code,
-        under the names of these kinds in the result. The code is added to `written`."""
-        self._coverage.stop()
+        """Return an item for every line and for every branch of the code, under the
+        names of these kinds in the result. The code is added to `written`."""
         report_path = os.path.join(self._dir, "coverage.json")
         files: dict[str, _FileReport] = {}
         try:

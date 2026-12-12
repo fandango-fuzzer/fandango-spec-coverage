@@ -1,0 +1,82 @@
+import copy
+
+import pytest
+
+from fandango_coverage import SpecCoverage, SpecError
+from helpers import measure, parsed, spec_path, write_pickles
+
+
+@pytest.fixture
+def trees():
+    """Four trees: the third is of another spec, so it is skipped."""
+    _, _, (empty, one_a, three) = parsed("constraints", ["", "1a", "3"])
+    _, _, (foreign,) = parsed("list", ["[1]"])
+    return [empty, one_a, foreign, three]
+
+
+def test_trees_added_in_several_calls_are_measured_like_all_at_once(trees):
+    spec = spec_path("constraints")
+    coverage = SpecCoverage(spec)
+    coverage.add(trees[:2])
+    coverage.add(trees[2:])
+    result = coverage.result()
+    assert result == measure(spec, trees)
+    assert result["trees"]["used"] == 3
+    # The trees go by their position among all that were added.
+    assert [note["tree"] for note in result["trees"]["skipped"]] == ["2"]
+
+
+def test_a_result_is_of_the_trees_so_far(trees):
+    spec = spec_path("constraints")
+    coverage = SpecCoverage(spec)
+    coverage.add(trees[:2])
+    so_far = coverage.result()
+    assert so_far == measure(spec, trees[:2])
+    kept = copy.deepcopy(so_far)
+    coverage.add(trees[2:])
+    assert coverage.result() == measure(spec, trees)
+    assert so_far == kept  # adding trees does not change the results there are
+
+
+def test_a_result_without_trees(trees):
+    spec = spec_path("constraints")
+    coverage = SpecCoverage(spec)
+    assert coverage.result() == measure(spec, [])
+    coverage.add(trees)
+    assert coverage.result() == measure(spec, trees)
+
+
+def test_the_trees_of_a_directory_are_added(trees, tmp_path):
+    spec = spec_path("constraints")
+    write_pickles(tmp_path, trees)
+    coverage = SpecCoverage(spec)
+    coverage.add(tmp_path)
+    assert coverage.result() == measure(spec, tmp_path)
+    with pytest.raises(NotADirectoryError):
+        coverage.add(tmp_path / "nope")
+
+
+def test_the_linter_is_asked_for_and_logs_nothing(caplog):
+    _, _, more = parsed("alternatives", ["ra", "rk"])
+    coverage = SpecCoverage(spec_path("alternatives"))
+    coverage.add(more)
+    assert len(coverage.lint()) == 22
+    assert [r for r in caplog.records if r.name == "fandango_coverage"] == []
+
+
+def test_two_of_them_take_turns(trees):
+    # Both specs have helper code, which is measured for each on its own.
+    _, _, others = parsed("execcall", ["1", "3"])
+    first = SpecCoverage(spec_path("constraints"))
+    second = SpecCoverage(spec_path("execcall"))
+    first.add(trees[:2])
+    second.add(others[:1])
+    first.add(trees[2:])
+    second.add(others[1:])
+    assert second.result() == measure(spec_path("execcall"), others)
+    assert first.result() == measure(spec_path("constraints"), trees)
+
+
+def test_a_spec_that_cannot_be_read(tmp_path):
+    with pytest.raises(SpecError):
+        SpecCoverage(tmp_path / "nope.fan")
