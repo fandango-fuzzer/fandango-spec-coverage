@@ -1,4 +1,5 @@
-"""Command line: fandango-coverage SPEC TREE_DIR [-j N] [-k N] [--json FILE] [--html FILE], or fandango-coverage --lint SPEC."""
+"""Command line: fandango-coverage SPEC TREE_DIR [-j N] [-k N] [--json FILE] [--html FILE],
+fandango-coverage --lint SPEC, or fandango-coverage gain --of FILE... --over FILE... [--json FILE]."""
 
 import argparse
 import json
@@ -11,6 +12,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from fandango_coverage import Result, SpecCoverage, SpecError
+from fandango_coverage.gain import mismatch
 from fandango_coverage.load import iter_trees, tree_files
 
 log = logging.getLogger("fandango_coverage")
@@ -68,7 +70,51 @@ def _measure_with_workers(spec: str, k: int, tree_dir: str, workers: int) -> Res
     return coverage.result()
 
 
+def _gain(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="fandango-coverage gain",
+        description="Report what the results given with --of cover that those "
+        "given with --over do not. A result is what --json writes.",
+    )
+    parser.add_argument(
+        "--of", nargs="+", required=True, metavar="FILE", help="the results in question"
+    )
+    parser.add_argument(
+        "--over", nargs="+", required=True, metavar="FILE", help="the baseline"
+    )
+    parser.add_argument("--json", metavar="FILE", help="also write the gain as JSON")
+    args = parser.parse_args(argv)
+    results = {}
+    for name in (*args.of, *args.over):
+        try:
+            with open(name, encoding="utf-8") as file:
+                results[name] = json.load(file)
+            if not isinstance(results[name], dict):
+                raise ValueError("not a result")
+        except (OSError, ValueError) as exc:
+            print(f"fandango-coverage: {name}: {exc}", file=sys.stderr)
+            return 1
+        if (what := mismatch(results[args.of[0]], results[name])) is not None:
+            print(
+                f"fandango-coverage: {name}: {what} differs from {args.of[0]}",
+                file=sys.stderr,
+            )
+            return 1
+    found = SpecCoverage.gain(
+        [results[n] for n in args.of], [results[n] for n in args.over]
+    )
+    print(SpecCoverage.render_gain_text(found), end="")
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as file:
+            file.write(json.dumps(found, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["gain"]:
+        return _gain(argv[1:])
     parser = argparse.ArgumentParser(
         prog="fandango-coverage",
         description="Report how much of a Fandango spec a directory of pickled derivation trees covers.",

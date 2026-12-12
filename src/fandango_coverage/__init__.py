@@ -9,6 +9,7 @@ from typing import Any, cast
 from fandango.language.tree import DerivationTree
 
 from fandango_coverage.constraint_cov import STATES, ConstraintRecorder
+from fandango_coverage.gain import gain, render_gain_text
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
 from fandango_coverage.html import render_html
@@ -144,6 +145,8 @@ class SpecCoverage:
     # What needs no spec, only results.
     render_text = staticmethod(render_text)
     render_html = staticmethod(render_html)
+    gain = staticmethod(gain)
+    render_gain_text = staticmethod(render_gain_text)
 
     @staticmethod
     def merge(results: Sequence[Result]) -> Result:

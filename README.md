@@ -74,12 +74,52 @@ comments, and in another order. First the rules that are reachable from
 that text as `written`, and every item tells `at` which characters of it it
 is.
 
-As a library, all there is belongs to one class:
+Every item has the position, among the trees that were used, of the first
+one that covered it (`first_tree`, or `first_true` and `first_false` for a
+constraint).
+
+### Comparing runs
+
+Measure each run once, with `--json`, then compare the results:
+
+```
+uv run fandango-coverage gain --of a1.json a2.json --over b1.json b2.json --json gain.json
+```
+
+`--of` takes the results of the runs in question (A), `--over` those of the
+baseline (B). For every kind of item this prints the gain of A over B, and
+how many items neither group covers, only A, only B, and both:
+
+```
+fandango-coverage gain: spec.fan
+A: 2 results (--of), B: 2 results (--over)
+
+                   gain   neither  A only  B only  both
+Nonterminals       0.0%         0       0       0     4
+Alternatives      37.5%         1       2       1     3
+Repetitions       25.0%         0       1       0     2
+Alt-paths of 2    30.0%       n/a       2       1     4
+```
+
+- The gain is the median, over the results of A, of what a result covers
+  that no result of B does, as a share of what the results of B cover
+  together. It is `n/a` if B covers nothing of the kind.
+- The four counts are of what the results of a group cover together.
+- A constraint that may be false counts twice: once for being seen true,
+  once for being seen false. One that every tree of the spec fulfils counts
+  once, for true: seen false, it only tells of a tree that is not of the spec.
+- Of paths only the covered ones are known, so there is no "neither".
+- The results have to be of the same spec, written out by the same
+  Fandango, and measured with the same `-k`; otherwise nothing is compared.
+
+### As a library
+
+All there is belongs to one class:
 
 ```python
 from fandango_coverage import SpecCoverage
 
-coverage = SpecCoverage("spec.fan")  # loads the spec, once
+coverage = SpecCoverage("spec.fan")  # loads the spec, once; k=4 for longer paths
 print(coverage.lint())  # the linter's warnings, a list of strings
 coverage.add("trees/")  # the trees pickled under a directory
 coverage.add(trees)  # or the trees themselves; as often as there are more
@@ -87,11 +127,14 @@ result = coverage.result()  # of all the trees so far: a plain dict, JSON-serial
 
 print(SpecCoverage.render_text(result), end="")
 page = SpecCoverage.render_html(result)  # what --html writes
+
+found = SpecCoverage.gain([result], [other])  # other: the result of other trees
+print(SpecCoverage.render_gain_text(found), end="")  # what gain prints
 ```
 
 What needs the spec is a method, what only needs results is a static
 function. Nothing is logged about the linter's warnings: ask for them. The
-layout of the result is described by the `TypedDict`s in
+layout of the results is described by the `TypedDict`s in
 `src/fandango_coverage/result.py`.
 
 Trees are measured in one thread of a process at a time. To measure in
@@ -106,11 +149,8 @@ That adds up the results of consecutive parts, in their order, into what
 measuring all the trees at once gives. Only the names of trees that were in
 memory differ: such a tree goes by its position among those added to its
 `SpecCoverage`, so every part counts from 0. A `ValueError` is raised for
-results that are not of the same written-out spec.
-
-To compare two runs, diff their JSON files. Every item has the position, among
-the trees that were used, of the first one that covered it (`first_tree`, or
-`first_true` and `first_false` for a constraint).
+results that are not of the same written-out spec, or not measured with the
+same `k`.
 
 ## What is measured
 
