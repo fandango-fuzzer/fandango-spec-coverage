@@ -96,6 +96,14 @@ def test_gain_text(groups):
     assert any(line.startswith("Alt-paths of 2") and "n/a" in line for line in lines)
 
 
+def test_gain_text_keeps_its_columns_for_a_large_gain(groups):
+    found = gain(*groups)
+    found["rows"][0]["gain"] = 24.0  # as when the baseline covers little
+    table = render_gain_text(found).splitlines()[3:]
+    assert table[1] == "Nonterminals    2400.0%         0       0       0     4"
+    assert len({len(line) for line in table}) == 1
+
+
 def test_results_that_cannot_be_compared(tmp_path, groups):
     (other,) = measured(tmp_path, "list", [["[1]"]])
     (shorter,) = measured(tmp_path, "constraints", [["1a"]], k=2)

@@ -117,13 +117,13 @@ def render_gain_text(gain: Gain) -> str:
         f"fandango-coverage gain: {gain['spec']}",
         f"A: {results(gain['of'])} (--of), B: {results(gain['over'])} (--over)",
         "",
-        f"{'':<17}{'gain':>6}{'neither':>10}{'A only':>8}{'B only':>8}{'both':>6}",
+        f"{'':<16}{'gain':>7}{'neither':>10}{'A only':>8}{'B only':>8}{'both':>6}",
     ]
     for row in gain["rows"]:
         share = "n/a" if row["gain"] is None else f"{100 * row['gain']:.1f}%"
         neither = "n/a" if row["neither"] is None else row["neither"]
         lines.append(
-            f"{title(row['kind']):<17}{share:>6}{neither:>10}"
+            f"{title(row['kind']):<16}{share:>7}{neither:>10}"
             f"{row['a_only']:>8}{row['b_only']:>8}{row['both']:>6}"
         )
     return "\n".join(lines) + "\n"
