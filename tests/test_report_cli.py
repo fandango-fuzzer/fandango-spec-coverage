@@ -167,7 +167,13 @@ def test_report_has_a_line_for_every_length_of_path(trees_dir):
         "Alt-paths of 2   4 covered",
         "Alt-paths of 3   2 covered",
     ]
-    assert text.splitlines()[9] == ""  # still part of the summary, which the page shows
+    assert text.splitlines()[9:11] == [
+        "Paths of 2       3 covered",
+        "Paths of 3       2 covered",
+    ]
+    assert (
+        text.splitlines()[11] == ""
+    )  # still part of the summary, which the page shows
 
 
 def test_cli_takes_k(trees_dir, capsys):

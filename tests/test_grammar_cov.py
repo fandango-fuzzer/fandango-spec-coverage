@@ -326,6 +326,14 @@ def paths(name, inputs, k=3):
     return {kind: {item["id"] for item in items} for kind, items in covered.items()}
 
 
+def alt_paths(name, inputs, k=3):
+    return {
+        kind: found
+        for kind, found in paths(name, inputs, k).items()
+        if kind.startswith("alt_paths_")
+    }
+
+
 ONCE = "<list> repetition 1: (<value> (',' <value>)*)?: once"
 NONE = "<list> repetition 2: (',' <value>)*: none"
 NUMBER = "<value> alternative 1: <number>"
@@ -334,7 +342,7 @@ ONE = "<number> alternative 1: '1'"
 
 def test_a_path_is_a_chain_of_choices():
     # <start> has no choice and is skipped; <list> gives two steps on one branch.
-    assert paths("list", ["[1]"]) == {
+    assert alt_paths("list", ["[1]"]) == {
         "alt_paths_2": {f"{ONCE} → {NONE}", f"{ONCE} → {NUMBER}", f"{NUMBER} → {ONE}"},
         "alt_paths_3": {f"{ONCE} → {NUMBER} → {ONE}"},
     }
@@ -345,7 +353,7 @@ def test_a_choice_follows_the_one_above_it_on_its_own_branch():
     star = "<pair> repetition 1: (',' <item>)*: once"
     a, b = "<item> alternative 1: 'a'", "<item> alternative 2: 'b'"
     # The first <item> is under no choice of <pair>: it follows what is above <pair>.
-    assert paths("branches", ["a,b"]) == {
+    assert alt_paths("branches", ["a,b"]) == {
         "alt_paths_2": {f"{start} → {a}", f"{start} → {star}", f"{star} → {b}"},
         "alt_paths_3": {f"{start} → {star} → {b}"},
     }
@@ -355,7 +363,7 @@ def test_every_run_of_a_repetition_inside_another_gives_its_own_paths():
     start = "<start> alternative 1: <nested>"
     outer = "<nested> repetition 1: (<a> <b>*)+: many"
     inner = "<nested> repetition 2: <b>*"
-    assert paths("rounds", ["abbab"]) == {
+    assert alt_paths("rounds", ["abbab"]) == {
         "alt_paths_2": {
             f"{start} → {outer}",
             f"{outer} → {inner}: many",
@@ -370,7 +378,7 @@ def test_every_run_of_a_repetition_inside_another_gives_its_own_paths():
 
 def test_path_kinds_go_from_2_to_k():
     assert paths("list", ["[1]"], k=1) == {}
-    assert list(paths("list", ["[1]"], k=2)) == ["alt_paths_2"]
+    assert list(alt_paths("list", ["[1]"], k=2)) == ["alt_paths_2"]
     assert paths("list", ["[1]"], k=5)["alt_paths_5"] == set()  # no chain is that long
 
 
@@ -387,3 +395,17 @@ def test_a_very_deep_tree_is_recorded():
         f"<value> alternative 3: <list> → {ONCE}",
         "<value> alternative 3: <list> → <list> repetition 1: (<value> (',' <value>)*)?: none",
     }
+
+
+def test_plain_paths_are_chains_of_nonterminals():
+    covered = paths("list", ["[1]"])
+    assert covered["paths_2"] == {
+        "<start> → <list>",
+        "<list> → <value>",
+        "<value> → <number>",
+    }
+    assert covered["paths_3"] == {
+        "<start> → <list> → <value>",
+        "<list> → <value> → <number>",
+    }
+    assert list(covered) == ["alt_paths_2", "alt_paths_3", "paths_2", "paths_3"]

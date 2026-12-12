@@ -57,8 +57,8 @@ if at least one tree was used.
 The files are shared out among as many processes as there are cores, or as
 `-j N` tells. The result does not depend on that number.
 
-`-k N` sets how long the paths are that are counted (see Alt-paths below):
-those of 2 to N choices, 3 unless given. With `-k 1` none are.
+`-k N` sets how long the paths are that are counted (see Alt-paths and Paths
+below): those of 2 to N steps, 3 unless given. With `-k 1` none are.
 
 `--html` writes the spec as a page, each part colored by how often it was
 covered: red for never, then from light blue for once to dark blue for the
@@ -163,6 +163,11 @@ option: once → <value>: <number> → <number>: '1'
 - Only the paths that were covered are counted and listed, under
   `alt_paths_<n>` for those of n steps. How many paths a spec allows is not
   worked out, so there is no percentage.
+
+**Paths.** Chains of nonterminals on the way down a tree, as in k-path
+coverage: every node is a step, whether it had a choice or not. Leaves that
+are terminals are no steps. They are counted like alt-paths, with the same
+`-k`, and listed under `paths_<n>`.
 
 **Constraints.** Every node of every `where` constraint (conjunction,
 disjunction, forall, exists, and the comparison or expression

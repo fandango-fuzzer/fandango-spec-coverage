@@ -101,9 +101,10 @@ class ConstraintItem(TypedDict):
 
 
 class Result(TypedDict):
-    """Besides what is spelled out here, there is a kind `alt_paths_<n>` for every
-    n from 2 to k: a list of Item, of the paths that were covered only, with a
-    Count in the summary. A TypedDict cannot name keys that depend on k."""
+    """Besides what is spelled out here, there are the kinds `alt_paths_<n>` (paths
+    of choices) and `paths_<n>` (paths of nonterminals) for every n from 2 to k:
+    each a list of Item, of the paths that were covered only, with a Count in
+    the summary. A TypedDict cannot name keys that depend on k."""
 
     spec: str
     written: str

@@ -26,6 +26,8 @@ def test_summary_and_trees(trees_dir):
         "repetitions": {"covered": 3, "total": 3},
         "alt_paths_2": {"covered": 6, "total": None},
         "alt_paths_3": {"covered": 3, "total": None},
+        "paths_2": {"covered": 3, "total": None},
+        "paths_3": {"covered": 2, "total": None},
         "constraints": {"exercised": 10, "fully_covered": 8, "total": 10},
         "helper_lines": {"covered": 4, "total": 4},
         "helper_branches": {"covered": 2, "total": 2},

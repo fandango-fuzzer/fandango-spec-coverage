@@ -10,6 +10,9 @@ from fandango_coverage.lint import Choice, Mark, Rule, marks, rounds
 from fandango_coverage.result import AlternativeItem, Item, RepetitionItem
 
 ROUNDS = ("none", "once", "many")
+# A path: "alt_paths" for one of choices or "paths" for one of nonterminals, and
+# the ids of its steps.
+Steps = tuple[str, tuple[str, ...]]
 
 
 class GrammarRecorder:
@@ -23,8 +26,7 @@ class GrammarRecorder:
         `k` is the most steps of a path that is counted."""
         self._rules = rules
         self._k = k
-        # the ids of the steps of a path that was covered -> its item
-        self._paths: dict[tuple[str, ...], Item] = {}
+        self._paths: dict[Steps, Item] = {}  # a path that was covered -> its item
         self._nonterminals: dict[Symbol, Item] = {}
         self._alternatives: list[AlternativeItem] = []
         self._repetitions: list[RepetitionItem] = []
@@ -69,18 +71,28 @@ class GrammarRecorder:
                     self._repetitions.append(took)
                     marked[number, taken] = took
 
+    def _step(
+        self, kind: str, above: tuple[str, ...], step: str, paths: dict[Steps, None]
+    ) -> tuple[str, ...]:
+        """Note the paths that end with `step`, below the steps `above`. Returns
+        what is above the next step: as many steps as a path can go on from."""
+        chain = (*above, step)
+        for length in range(2, min(self._k, len(chain)) + 1):
+            paths[kind, chain[-length:]] = None
+        return chain[len(chain) - (self._k - 1) :]
+
     def record(self, tree: DerivationTree, tree_index: int) -> str | None:
         """Count the tree. If it does not fit the grammar, count nothing and return why."""
         if tree.symbol != NonTerminal("<start>"):
             return f"root is {tree.symbol.format_as_spec()}, not <start>"
         hit: list[Item] = []
-        paths: dict[
-            tuple[str, ...], None
-        ] = {}  # those of this tree, in the order found
-        # A node, and the ids of the last choices above it: as many as a path can go on from.
-        stack: list[tuple[DerivationTree, tuple[str, ...]]] = [(tree, ())]
+        paths: dict[Steps, None] = {}  # those of this tree, in the order found
+        # A node, the ids of the last choices above it, and those of the last nodes.
+        stack: list[tuple[DerivationTree, tuple[str, ...], tuple[str, ...]]] = [
+            (tree, (), ())
+        ]
         while stack:
-            node, above = stack.pop()
+            node, above, nodes = stack.pop()
             if node.symbol.is_terminal:
                 continue
             rule = self._rules.get(node.symbol)
@@ -89,7 +101,9 @@ class GrammarRecorder:
             read = rule.read([child.symbol for child in node.children])
             if read is None:
                 return f"{node.symbol.format_as_spec()} has children that do not fit its rule"
-            hit.append(self._nonterminals[node.symbol])
+            item = self._nonterminals[node.symbol]
+            hit.append(item)
+            nodes = self._step("paths", nodes, item["id"], paths)
             marked = self._marked[node.symbol]
             hit.extend(marked[mark] for mark in marks(read))
             # What was read, each part with the choices above it.
@@ -102,19 +116,22 @@ class GrammarRecorder:
                 if isinstance(part, int):
                     below[part] = chain
                     continue
-                chain = (*chain, marked[part.mark]["id"])
-                for length in range(2, min(self._k, len(chain)) + 1):
-                    paths[chain[-length:]] = None
-                chain = chain[len(chain) - (self._k - 1) :]
+                chain = self._step("alt_paths", chain, marked[part.mark]["id"], paths)
                 todo.extend((under, chain) for under in part.under)
-            stack.extend(reversed(list(zip(node.children, below, strict=True))))
-        for path in paths:
-            hit.append(
-                self._paths.setdefault(
-                    path,
-                    {"id": " → ".join(path), "hits": 0, "first_tree": None, "at": None},
+            stack.extend(
+                (child, chain, nodes)
+                for child, chain in zip(
+                    reversed(node.children), reversed(below), strict=True
                 )
             )
+        for path in paths:
+            new: Item = {
+                "id": " → ".join(path[1]),
+                "hits": 0,
+                "first_tree": None,
+                "at": None,
+            }
+            hit.append(self._paths.setdefault(path, new))
         for item in hit:
             item["hits"] += 1
             if item["first_tree"] is None:
@@ -130,10 +147,14 @@ class GrammarRecorder:
         }
 
     def paths(self) -> dict[str, list[Item]]:
-        """The paths that were covered, under `alt_paths_<n>` for every n from 2 to k."""
+        """The paths that were covered, of choices under `alt_paths_<n>` and of
+        nonterminals under `paths_<n>`, for every n from 2 to k."""
         return {
-            f"alt_paths_{length}": [
-                item for path, item in self._paths.items() if len(path) == length
+            f"{kind}_{length}": [
+                item
+                for (of, steps), item in self._paths.items()
+                if of == kind and len(steps) == length
             ]
+            for kind in ("alt_paths", "paths")
             for length in range(2, self._k + 1)
         }
