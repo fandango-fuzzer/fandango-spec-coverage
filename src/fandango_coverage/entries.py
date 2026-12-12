@@ -33,7 +33,8 @@ def entries(result: Result) -> list[Entry]:
                             "id": f"{item['id']}: {outcome}",
                             "hits": item[outcome],
                             "at": item["at"],
-                            "label": outcome,
+                            # One that must hold has no other outcome to tell apart.
+                            "label": item["text"] if item["must_hold"] else outcome,
                             "owns": item["must_hold"],
                             "text": f"{item['true']} true, {item['false']} false, "
                             f"{item['vacuous']} vacuous: {item['id']}",

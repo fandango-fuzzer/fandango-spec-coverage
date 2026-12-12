@@ -43,6 +43,7 @@ def test_a_constraint_that_must_hold_gives_one(result):
         2,
         True,
     )
+    assert found[f"{exists}: true"]["label"] == "exists <w> in <word>: str(<w>) == 'a'"
     assert f"{exists}: false" not in found  # though two of the trees did make it false
     assert len(found) == 13
 
