@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from fandango_coverage import Measurement
+from fandango_coverage import SpecCoverage
 from helpers import measure, parsed, spec_path, write_pickles
 
 
@@ -33,12 +33,12 @@ def parts(tmp_path, trees):
 
 def test_merging_the_results_of_parts_gives_the_result_of_the_whole(parts):
     whole, first, second = parts
-    assert Measurement.merge([first, second]) == whole
+    assert SpecCoverage.merge([first, second]) == whole
 
 
 def test_hits_are_added_up(parts):
     _, first, second = parts
-    merged = Measurement.merge([first, second])
+    merged = SpecCoverage.merge([first, second])
     # <num> is in the trees for "1a" and "3", both in the second part; <start> is in all three.
     assert item(merged, "nonterminals", "<num>")["hits"] == 2
     assert item(merged, "nonterminals", "<start>")["hits"] == 3
@@ -54,7 +54,7 @@ def test_hits_are_added_up(parts):
 
 def test_first_trees_count_on_through_the_parts(parts):
     _, first, second = parts
-    merged = Measurement.merge([first, second])
+    merged = SpecCoverage.merge([first, second])
     # The first part used one tree, so the second tree of the second part is the third.
     assert item(merged, "alternatives", "<num> alternative 3: '3'")["first_tree"] == 2
     assert item(merged, "nonterminals", "<start>")["first_tree"] == 0
@@ -68,7 +68,7 @@ def test_first_trees_count_on_through_the_parts(parts):
 def test_the_summary_is_of_the_merged_result(parts):
     whole, first, second = parts
     assert first["summary"]["alternatives"] == {"covered": 0, "total": 7}
-    assert Measurement.merge([first, second])["summary"]["alternatives"] == {
+    assert SpecCoverage.merge([first, second])["summary"]["alternatives"] == {
         "covered": 5,
         "total": 7,
     }
@@ -76,13 +76,13 @@ def test_the_summary_is_of_the_merged_result(parts):
 
 def test_merging_one_result_gives_it_back(parts):
     whole, _, _ = parts
-    assert Measurement.merge([whole]) == whole
+    assert SpecCoverage.merge([whole]) == whole
 
 
 def test_merging_does_not_change_the_results(parts):
     _, first, second = parts
     before = copy.deepcopy([first, second])
-    Measurement.merge([first, second])
+    SpecCoverage.merge([first, second])
     assert [first, second] == before
 
 
@@ -91,12 +91,12 @@ def test_results_of_different_specs_are_not_merged(parts, tmp_path):
     (tmp_path / "none").mkdir()
     other = measure(spec_path("list"), tmp_path / "none")
     with pytest.raises(ValueError, match="written-out spec"):
-        Measurement.merge([whole, other])
+        SpecCoverage.merge([whole, other])
 
 
 def test_no_results_are_not_merged():
     with pytest.raises(ValueError, match="no results"):
-        Measurement.merge([])
+        SpecCoverage.merge([])
 
 
 def test_trees_in_memory_are_measured_like_those_in_files(parts, trees):

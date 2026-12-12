@@ -18,7 +18,7 @@ from fandango_coverage.report import render_text
 from fandango_coverage.result import ConstraintItem, Item, Result, Trees
 from fandango_coverage.written import Written
 
-__all__ = ["Measurement", "Result", "SpecError"]
+__all__ = ["SpecCoverage", "Result", "SpecError"]
 
 log = logging.getLogger("fandango_coverage")
 
@@ -48,11 +48,11 @@ def _summary(
     }
 
 
-class Measurement:
+class SpecCoverage:
     """How much of a spec the trees cover that were added so far.
 
     The spec is loaded once. Trees are not added at the same time in two
-    threads of a process, to this or to another measurement: to measure in
+    threads of a process, to this or to another one: to measure in
     parallel, measure parts of the trees in processes of their own and `merge`
     the results.
     """

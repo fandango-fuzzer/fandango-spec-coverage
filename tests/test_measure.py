@@ -4,7 +4,7 @@ import pickle
 import pytest
 from beartype.roar import BeartypeCallHintViolation
 
-from fandango_coverage import Measurement, SpecError
+from fandango_coverage import SpecCoverage, SpecError
 from fandango_coverage.constraint_cov import ConstraintRecorder
 from helpers import measure, parsed, spec_path, write_pickles
 
@@ -98,7 +98,7 @@ def test_type_hints_are_checked_at_run_time_in_the_tests(tmp_path):
 
 
 def test_ambiguous_alternatives_are_linted():
-    warnings = Measurement(spec_path("alternatives")).lint()
+    warnings = SpecCoverage(spec_path("alternatives")).lint()
     assert len(warnings) == 22
     assert warnings[2] == (
         "<either>: the children of a node do not always tell whether the "
@@ -107,10 +107,10 @@ def test_ambiguous_alternatives_are_linted():
 
 
 def test_linting_does_not_depend_on_the_trees():
-    measurement = Measurement(spec_path("alternatives"))
-    measurement.add(parsed("alternatives", ["ra", "rk"])[2])  # both regexes accept "k"
-    assert len(measurement.lint()) == 22
+    coverage = SpecCoverage(spec_path("alternatives"))
+    coverage.add(parsed("alternatives", ["ra", "rk"])[2])  # both regexes accept "k"
+    assert len(coverage.lint()) == 22
 
 
 def test_spec_without_ambiguous_alternatives_has_no_lint():
-    assert Measurement(spec_path("list")).lint() == []
+    assert SpecCoverage(spec_path("list")).lint() == []

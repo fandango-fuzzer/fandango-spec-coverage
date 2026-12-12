@@ -74,16 +74,16 @@ is.
 As a library, all there is belongs to one class:
 
 ```python
-from fandango_coverage import Measurement
+from fandango_coverage import SpecCoverage
 
-measurement = Measurement("spec.fan")  # loads the spec, once
-print(measurement.lint())  # the linter's warnings, a list of strings
-measurement.add("trees/")  # the trees pickled under a directory
-measurement.add(trees)  # or the trees themselves; as often as there are more
-result = measurement.result()  # of all the trees so far: a plain dict, JSON-serialisable
+coverage = SpecCoverage("spec.fan")  # loads the spec, once
+print(coverage.lint())  # the linter's warnings, a list of strings
+coverage.add("trees/")  # the trees pickled under a directory
+coverage.add(trees)  # or the trees themselves; as often as there are more
+result = coverage.result()  # of all the trees so far: a plain dict, JSON-serialisable
 
-print(Measurement.render_text(result), end="")
-page = Measurement.render_html(result)  # what --html writes
+print(SpecCoverage.render_text(result), end="")
+page = SpecCoverage.render_html(result)  # what --html writes
 ```
 
 What needs the spec is a method, what only needs results is a static
@@ -96,13 +96,13 @@ parallel, measure parts of the trees in processes of their own, however you
 start them, and merge the results:
 
 ```python
-result = Measurement.merge([first, second, third])  # each the result of a part of the trees
+result = SpecCoverage.merge([first, second, third])  # each the result of a part of the trees
 ```
 
 That adds up the results of consecutive parts, in their order, into what
 measuring all the trees at once gives. Only the names of trees that were in
 memory differ: such a tree goes by its position among those added to its
-measurement, so every part counts from 0. A `ValueError` is raised for
+`SpecCoverage`, so every part counts from 0. A `ValueError` is raised for
 results that are not of the same written-out spec.
 
 To compare two runs, diff their JSON files. Every item has the position, among

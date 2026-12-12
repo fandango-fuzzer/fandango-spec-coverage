@@ -1,4 +1,4 @@
-"""Plain-text rendering of the result of a measurement."""
+"""Plain-text rendering of a `SpecCoverage` result."""
 
 from collections.abc import Mapping, Sequence
 from typing import cast

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from fandango_coverage import Measurement
+from fandango_coverage import SpecCoverage
 from fandango_coverage.cli import main
 from helpers import measure, parsed, spec_path, write_pickles
 
@@ -18,7 +18,7 @@ def trees_dir(tmp_path):
 
 
 def test_report(trees_dir):
-    text = Measurement.render_text(measure(spec_path("constraints"), trees_dir))
+    text = SpecCoverage.render_text(measure(spec_path("constraints"), trees_dir))
     assert text.splitlines()[:7] == [
         f"fandango-coverage: {spec_path('constraints')}, 2 trees (0 skipped, 0 failed)",
         "",
@@ -45,7 +45,7 @@ def test_report(trees_dir):
 
 def test_report_lists_skipped_trees(trees_dir):
     (trees_dir / "bad.pickle").write_bytes(b"nope")
-    text = Measurement.render_text(measure(spec_path("constraints"), trees_dir))
+    text = SpecCoverage.render_text(measure(spec_path("constraints"), trees_dir))
     assert "3 trees (1 skipped, 0 failed)" in text
     assert "Skipped trees:\n  bad.pickle#0: cannot unpickle: " in text
 
@@ -53,7 +53,7 @@ def test_report_lists_skipped_trees(trees_dir):
 def test_percent_of_zero(tmp_path):
     _, _, trees = parsed("list", ["[1]"])
     write_pickles(tmp_path, trees)
-    text = Measurement.render_text(measure(spec_path("list"), tmp_path))
+    text = SpecCoverage.render_text(measure(spec_path("list"), tmp_path))
     assert "Constraints      exercised 0 / 0 (n/a), fully covered 0 / 0 (n/a)" in text
     assert "Helper code      lines 0 / 0 (n/a), branches 0 / 0 (n/a)" in text
 

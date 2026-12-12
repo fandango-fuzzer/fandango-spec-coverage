@@ -1,7 +1,7 @@
 import pickle
 from pathlib import Path
 
-from fandango_coverage import Measurement
+from fandango_coverage import SpecCoverage
 from fandango_coverage.load import load_spec
 
 SPECS = Path(__file__).parent / "specs"
@@ -21,9 +21,9 @@ def parsed(name, inputs):
 
 def measure(spec, trees):
     """The result for the trees, all added at once."""
-    measurement = Measurement(spec)
-    measurement.add(trees)
-    return measurement.result()
+    coverage = SpecCoverage(spec)
+    coverage.add(trees)
+    return coverage.result()
 
 
 def write_pickles(directory, trees, names=None):

@@ -2,7 +2,7 @@ from html.parser import HTMLParser
 
 import pytest
 
-from fandango_coverage import Measurement
+from fandango_coverage import SpecCoverage
 from fandango_coverage.cli import main
 from fandango_coverage.html import NEVER, SHADES
 from helpers import SPECS, measure, parsed, spec_path, write_pickles
@@ -85,7 +85,7 @@ def result(tmp_path):
 
 
 def test_page_holds_the_written_spec(result):
-    page = Page(Measurement.render_html(result))
+    page = Page(SpecCoverage.render_html(result))
     assert result["written"] in page.text
     assert "Nonterminals     4 / 4 (100.0%)" in page.text
 
@@ -95,7 +95,7 @@ def spans(result):
     """The (style, title) of the spans of the page, by their text."""
     return {
         text: (style, title)
-        for style, title, text in Page(Measurement.render_html(result)).spans
+        for style, title, text in Page(SpecCoverage.render_html(result)).spans
     }
 
 
@@ -128,14 +128,14 @@ def test_a_constraint_that_may_be_false_has_to_be_seen_both_ways(spans):
 
 
 def test_page_without_trees(tmp_path):
-    page = Page(Measurement.render_html(measure(spec_path("constraints"), tmp_path)))
+    page = Page(SpecCoverage.render_html(measure(spec_path("constraints"), tmp_path)))
     assert {style for style, title, _ in page.spans if title} == {NEVER}
 
 
 def test_cli_writes_the_page(result, tmp_path, capsys):
     out = tmp_path / "spec.html"
     assert main([str(spec_path("constraints")), str(tmp_path), "--html", str(out)]) == 0
-    assert out.read_text(encoding="utf-8") == Measurement.render_html(result)
+    assert out.read_text(encoding="utf-8") == SpecCoverage.render_html(result)
 
 
 def test_cli_lint_takes_no_page(capsys):
