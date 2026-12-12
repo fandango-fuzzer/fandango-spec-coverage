@@ -128,6 +128,15 @@ def test_entries_that_would_each_color_one_place_all_get_markers(tmp_path):
     assert (WHITE, None, "[[<a> <b> <c>]]") in page.spans
 
 
+def test_labels_and_hover_texts_are_escaped(tmp_path):
+    spec = tmp_path / "marks.fan"
+    spec.write_text('<start> ::= [["&" "<" "\\""]]\n', encoding="utf-8")
+    page = Page(render_html(measure(spec, tmp_path)))  # with every span closed
+    labels = {text for style, _, text in page.spans if style.startswith(MARKER)}
+    assert {"'&' '<'", "'<' '\"'", "'\"' [['&' '<']]"} <= labels
+    assert any(title.endswith(": '\"' '&'") for _, title, _ in page.spans if title)
+
+
 def test_page_says_what_the_markers_are(result):
     assert (
         "A marker is one of several things written at the same place:"
