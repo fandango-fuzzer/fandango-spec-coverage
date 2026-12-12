@@ -1,6 +1,8 @@
 """The layout of a measure() result. These are plain dicts; the classes only describe them.
 
 `first_*` values are positions among the used trees, in the order they were read, or None.
+`at` tells where something is in `written`, the spec as Fandango writes it out:
+the first character and the one after the last, or None if it is not in there.
 """
 
 from typing import TypedDict
@@ -44,6 +46,7 @@ class Item(TypedDict):
     id: str
     hits: int
     first_tree: int | None
+    at: list[int] | None
 
 
 class AlternativeItem(Item):
@@ -94,10 +97,12 @@ class ConstraintItem(TypedDict):
     )
     first_true: int | None
     first_false: int | None
+    at: list[int] | None
 
 
 class Result(TypedDict):
     spec: str
+    written: str
     trees: Trees
     summary: Summary
     nonterminals: list[Item]

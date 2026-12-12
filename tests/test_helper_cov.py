@@ -2,6 +2,7 @@ from fandango.language.parse.spec import FandangoSpec
 
 from fandango_coverage.helper_cov import HelperCoverage
 from fandango_coverage.load import load_spec
+from fandango_coverage.written import Written
 from helpers import spec_path
 
 
@@ -13,7 +14,7 @@ def run(name, inputs):
             tree = grammar.parse(word)
             for constraint in constraints:
                 constraint.fitness(tree)
-        return tuple(helpers.finish().values())
+        return tuple(helpers.finish(Written(grammar, [], [])).values())
 
 
 def rows(items):
@@ -29,6 +30,7 @@ def test_partial_coverage_of_a_helper():
         "text": "return False",
         "hits": 0,
         "first_tree": None,
+        "at": [64, 76],
     }
     assert rows(lines) == {
         "<module>:1: def small(x):": (1, 0),  # run when the spec is loaded
@@ -44,6 +46,7 @@ def test_partial_coverage_of_a_helper():
         "text": "if int(str(x)) < 3:",
         "hits": 0,
         "first_tree": None,
+        "at": [20, 39],
     }
     assert rows(branches) == {
         "small:2 -> 3: if int(str(x)) < 3:": (1, 0),

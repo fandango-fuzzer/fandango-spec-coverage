@@ -1,5 +1,7 @@
 """Coverage of a spec's constraints: how each constraint node evaluated, per tree."""
 
+from collections.abc import Mapping
+
 from fandango.constraints.comparison import ComparisonConstraint
 from fandango.constraints.conjunction import ConjunctionConstraint
 from fandango.constraints.constraint import Constraint
@@ -48,8 +50,17 @@ def _kind_and_children(node: Constraint) -> tuple[str, list[tuple[str, Constrain
     raise NotImplementedError(f"unsupported constraint: {type(node).__name__}")
 
 
+def operands(node: Constraint) -> list[Constraint]:
+    """The constraints that a constraint is made of."""
+    return [child for _, child in _kind_and_children(node)[1]]
+
+
 class ConstraintRecorder:
-    def __init__(self, constraints: list[Constraint]) -> None:
+    def __init__(
+        self, constraints: list[Constraint], places: Mapping[int, list[int]]
+    ) -> None:
+        """`places` tells where a constraint is written, by its id(): see written.py."""
+        self._places = places
         self._roots = list(constraints)
         self._items: list[ConstraintItem] = []
         self._checked = 0  # how often a leaf or an "exists" was checked, so far
@@ -72,6 +83,7 @@ class ConstraintRecorder:
             "must_hold": must_hold,
             "first_true": None,
             "first_false": None,
+            "at": self._places.get(id(node)),
         }
         self._items.append(item)
         self._wrap(node, item)
