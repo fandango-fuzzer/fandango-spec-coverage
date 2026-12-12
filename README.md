@@ -55,7 +55,8 @@ read or do not fit the grammar are skipped and listed. The exit status is 0
 if at least one tree was used.
 
 The files are shared out among as many processes as there are cores, or as
-`-j N` tells. The result does not depend on that number.
+`-j N` tells. The result does not depend on that number, except for helper
+code that keeps values between trees: see Limitations.
 
 `-k N` sets how long the paths are that are counted (see Alt-paths and Paths
 below): those of 2 to N steps, 3 unless given. With `-k 1` none are.
@@ -262,6 +263,12 @@ reported as `<module>`.
   value (`r"[a-m]" | r"[k-z]"`): whether two regexes overlap is not decided.
 - Helper functions used only by generators appear uncovered.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
+- Helper code that keeps values between trees, like a cache in a dict of the
+  spec, is counted as it runs: what fills the cache runs once for each
+  process, not for each tree. So the `hits` of such lines and branches, and
+  of what they call, depend on the order of the trees and on `-j`; in rare
+  cases, so does whether one of them is covered at all. Everything else is
+  measured the same.
 - The written-out spec does not show the orders of a permutation
   (`[[<a> <b>]]`) one by one: on the page each is a marker after the
   permutation.
