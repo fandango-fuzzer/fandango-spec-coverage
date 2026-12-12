@@ -54,6 +54,9 @@ This runs the linter too, and logs what it reports. Only files named
 read or do not fit the grammar are skipped and listed. The exit status is 0
 if at least one tree was used.
 
+The files are shared out among as many processes as there are cores, or as
+`-j N` tells. The result does not depend on that number.
+
 `--html` writes the spec as a page, each part colored by how often it was
 covered: red for never, then from light blue for once to dark blue for the
 most often, on a logarithmic scale. A part shows the least covered of its
@@ -71,9 +74,10 @@ is.
 As a library:
 
 ```python
-from fandango_coverage import lint_spec, measure, render_html, render_text
+from fandango_coverage import lint_spec, measure, merge, render_html, render_text
 
 result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
+result = measure("spec.fan", trees)  # or the trees themselves, not from files
 print(render_text(result), end="")
 page = render_html(result)  # what --html writes
 print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
@@ -81,6 +85,20 @@ print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
 
 The layout of the result is described by the `TypedDict`s in
 `src/fandango_coverage/result.py`.
+
+`measure` runs in one process, and not twice at a time in it. To measure in
+parallel, measure parts of the trees in processes of their own, however you
+start them, and merge the results:
+
+```python
+result = merge([first, second, third])  # each from measure() on a part of the trees
+```
+
+`merge` adds up the results of consecutive parts, in their order, into what
+measuring all the trees at once gives. Only the names of trees that were in
+memory differ: such a tree goes by its position among those given to
+`measure`, so every part counts from 0. `merge` raises a `ValueError` for
+results that are not of the same written-out spec.
 
 To compare two runs, diff their JSON files. Every item has the position, among
 the trees that were used, of the first one that covered it (`first_tree`, or
@@ -161,6 +179,9 @@ reported as `<module>`.
   (`[[<a> <b>]]`) one by one: on the page they count where the permutation is.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
+- Results cannot be merged if the spec's code calls `exec()` on strings that
+  only some of the trees lead to: each part then knows other code. The command
+  measures such a spec once more, in one process.
 - Only unpickle trees you produced yourself: unpickling runs code.
 
 ## Development
