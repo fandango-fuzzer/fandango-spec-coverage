@@ -103,6 +103,7 @@ def test_a_repetition_that_only_repeats_another_one_is_reported():
     warnings = lint(reachable_rules(load_spec(spec_path("roundabout"))[0]))
     # One warning each, and none about how many rounds these took.
     # Not reported: (<a>{2})* and (<a> <b>*)*.
+    # The alternation of <r0> has parentheses of its own: none are added.
     assert [
         w.replace(" only repeats a repetition; write ", " -> ") for w in warnings
     ] == [
@@ -113,6 +114,7 @@ def test_a_repetition_that_only_repeats_another_one_is_reported():
         "<r5>: the repetition (<a>+)+ -> <a>+ instead",
         "<r8>: the repetition ((<a> <b>)+)? -> (<a> <b>)* instead",
         "<r9>: the repetition (((<a>?)+)?)* -> <a>* instead",  # three inside each other
+        "<r0>: the repetition ((<a> | <b>)+)? -> (<a> | <b>)* instead",
     ]
     assert warnings[0] == (
         "<r1>: the repetition (<a>*)? only repeats a repetition; write <a>* instead"

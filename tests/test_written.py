@@ -27,7 +27,9 @@ def test_every_item_is_at_its_text(spec, tmp_path):
         ("helper_branches", "text"),
     ]:
         for item in result[kind]:
-            assert written_at(result, item) == item[text]
+            # An order of a permutation is not written out: it is where the permutation is.
+            at = written_at(result, item)
+            assert at == item[text] or at.startswith("[[")
     for item in result["constraints"]:
         if item["kind"] != "repetition":
             assert written_at(result, item) == item["text"]
@@ -119,7 +121,7 @@ def test_a_constraint_that_may_be_false_has_to_be_seen_both_ways(spans):
         NEVER,
         "4 true, 0 false, 0 vacuous: constraint 2 / or / operand 1: str(<start>) != '3'",
     )
-    assert spans["any(str(<w>) == 'a' for <w> in <word>)"][0] == SHADES[2]  # twice each
+    assert spans["exists <w> in <word>: str(<w>) == 'a'"][0] == SHADES[2]  # twice each
     # What every tree fulfils only has to be seen true.
     assert spans["str(<start>) != 'b'"][0] == SHADES[5]
 

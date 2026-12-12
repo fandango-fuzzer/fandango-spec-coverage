@@ -15,7 +15,12 @@ from fandango.language.grammar.nodes.alternative import Alternative
 from fandango.language.grammar.nodes.concatenation import Concatenation
 from fandango.language.grammar.nodes.node import Node
 from fandango.language.grammar.nodes.non_terminal import NonTerminalNode
-from fandango.language.grammar.nodes.repetition import Repetition
+from fandango.language.grammar.nodes.repetition import (
+    Option,
+    Plus,
+    Repetition,
+    Star,
+)
 from fandango.language.grammar.nodes.terminal import TerminalNode
 from fandango.language.symbols.non_terminal import NonTerminal
 from fandango.language.symbols.symbol import Symbol
@@ -297,7 +302,8 @@ def reachable_rules(grammar: Grammar) -> dict[Symbol, Rule]:
     }
 
 
-OPERATORS = {(0, 1): "?", (0, None): "*", (1, None): "+"}
+# The repetitions that have an operator of their own, by their bounds.
+OPERATORS = {(0, 1): Option, (0, None): Star, (1, None): Plus}
 
 
 def _nested(rule: Rule) -> list[tuple[list[int], str]]:
@@ -325,10 +331,9 @@ def _nested(rule: Rule) -> list[tuple[list[int], str]]:
             body = body.node
         if len(chain) > 1 and number not in inner:
             inner.update(chain)
-            text = body.format_as_spec()
-            if not isinstance(body, (TerminalNode, NonTerminalNode)):
-                text = f"({text})"  # Fandango prints a group without them
-            found.append((chain, text + OPERATORS[low, high]))
+            # The one repetition, built so that Fandango prints it, parentheses and all.
+            single = OPERATORS[low, high](body, [])
+            found.append((chain, single.format_as_spec()))
     return found
 
 

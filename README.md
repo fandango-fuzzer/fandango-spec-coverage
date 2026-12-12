@@ -157,10 +157,8 @@ reported as `<module>`.
   value (`r"[a-m]" | r"[k-z]"`): whether two regexes overlap is not decided.
 - Helper functions used only by generators appear uncovered.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
-- The written-out spec, and so the page, is only as good as Fandango prints
-  it: for now a group loses its parentheses and computed bounds show as
-  numbers. [Fandango #1054](https://github.com/fandango-fuzzer/fandango/pull/1054)
-  fixes that; nothing here has to change for it.
+- The written-out spec does not show the orders of a permutation
+  (`[[<a> <b>]]`) one by one: on the page they count where the permutation is.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
 - Only unpickle trees you produced yourself: unpickling runs code.
