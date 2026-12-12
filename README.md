@@ -15,9 +15,9 @@ uv sync
 ```
 
 - A Fandango dependency compiles C, so a C compiler is needed.
-- Fandango is installed from `main` on GitHub: `--format=pickle`, and node
-  ids that depend only on a spec's contents (not on how its file is named),
-  are not in a PyPI release yet.
+- Fandango is pinned to release 1.3.2, the first with `--format=pickle` and
+  with node ids that depend only on a spec's contents (not on how its file is
+  named).
 - Whatever your spec imports must be installed in the same environment.
 
 ## Usage

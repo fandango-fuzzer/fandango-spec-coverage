@@ -3,7 +3,7 @@ name = "fandango-coverage"
 version = "0.1.0"
 description = "Coverage of a Fandango spec by a set of pickled derivation trees"
 requires-python = ">=3.11"
-dependencies = ["fandango-fuzzer", "coverage>=7.14"]
+dependencies = ["fandango-fuzzer==1.3.2", "coverage>=7.14"]
 
 [project.scripts]
 fandango-coverage = "fandango_coverage.cli:main"
@@ -16,9 +16,6 @@ dev = [
     "ruff>=0.14",
     "pre-commit>=4",
 ]
-
-[tool.uv.sources]
-fandango-fuzzer = { git = "https://github.com/fandango-fuzzer/fandango" }
 
 [build-system]
 requires = ["hatchling"]
