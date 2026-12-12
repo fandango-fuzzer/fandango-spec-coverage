@@ -2,8 +2,8 @@ import copy
 
 import pytest
 
-from fandango_coverage import Measurement, SpecError, measure
-from helpers import parsed, spec_path, write_pickles
+from fandango_coverage import Measurement, SpecError
+from helpers import measure, parsed, spec_path, write_pickles
 
 
 @pytest.fixture
@@ -56,13 +56,12 @@ def test_the_trees_of_a_directory_are_added(trees, tmp_path):
         measurement.add(tmp_path / "nope")
 
 
-def test_the_spec_is_linted_once(trees, caplog):
+def test_the_linter_is_asked_for_and_logs_nothing(caplog):
     _, _, more = parsed("alternatives", ["ra", "rk"])
     measurement = Measurement(spec_path("alternatives"))
-    measurement.add(more[:1])
-    measurement.add(more[1:])
-    measurement.result()
-    assert len([r for r in caplog.records if r.name == "fandango_coverage"]) == 22
+    measurement.add(more)
+    assert len(measurement.lint()) == 22
+    assert [r for r in caplog.records if r.name == "fandango_coverage"] == []
 
 
 def test_measurements_take_turns(trees):

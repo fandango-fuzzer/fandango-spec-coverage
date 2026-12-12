@@ -1,6 +1,7 @@
 import pickle
 from pathlib import Path
 
+from fandango_coverage import Measurement
 from fandango_coverage.load import load_spec
 
 SPECS = Path(__file__).parent / "specs"
@@ -16,6 +17,13 @@ def parsed(name, inputs):
     trees = [grammar.parse(word) for word in inputs]
     assert all(tree is not None for tree in trees), "an input does not parse"
     return grammar, constraints, trees
+
+
+def measure(spec, trees):
+    """The result for the trees, all added at once."""
+    measurement = Measurement(spec)
+    measurement.add(trees)
+    return measurement.result()
 
 
 def write_pickles(directory, trees, names=None):

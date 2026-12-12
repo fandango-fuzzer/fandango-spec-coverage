@@ -10,16 +10,7 @@ from itertools import repeat
 from multiprocessing import get_context
 from pathlib import Path
 
-from fandango_coverage import (
-    Measurement,
-    Result,
-    SpecError,
-    lint_spec,
-    measure,
-    merge,
-    render_html,
-    render_text,
-)
+from fandango_coverage import Measurement, Result, SpecError
 from fandango_coverage.load import iter_trees, tree_files
 
 log = logging.getLogger("fandango_coverage")
@@ -32,35 +23,47 @@ def _measure_files(spec: str, tree_dir: str, files: list[Path]) -> Result:
     return measurement.result()
 
 
+def _linted(spec: str) -> Measurement:
+    """The measurement of a spec, what the linter has to say about it logged."""
+    measurement = Measurement(spec)
+    for warning in measurement.lint():
+        log.warning("%s: %s", spec, warning)
+    return measurement
+
+
 def _measure_with_workers(spec: str, tree_dir: str, workers: int) -> Result:
-    """Measure like `measure`, the files of trees shared out among so many processes."""
+    """Measure the trees of a directory, its files shared out among so many processes."""
     files = tree_files(tree_dir)
     workers = min(workers, len(files))
-    if workers < 2:  # also if there is no such directory, as `measure` will tell
-        return measure(spec, tree_dir)
-    share = -(-len(files) // workers)  # rounded up
-    parts = [files[first : first + share] for first in range(0, len(files), share)]
-    # Processes that start afresh, so that this works the same on every system.
-    # They keep quiet: the warnings, also Fandango's, come once, from this process.
-    with ProcessPoolExecutor(
-        len(parts), get_context("spawn"), initializer=logging.disable
-    ) as pool:
-        measuring = pool.map(_measure_files, repeat(spec), repeat(tree_dir), parts)
-        warnings = lint_spec(spec)  # the workers are busy meanwhile
-        results = list(measuring)
-    try:
-        result = merge(results)
-    except ValueError:
-        # The spec has code that only some of the trees run, by exec(): the
-        # workers know different code.
-        return measure(spec, tree_dir)
-    for warning in warnings:
-        log.warning("%s: %s", spec, warning)
-    for note in result["trees"]["skipped"]:
-        log.warning("skipping %s: %s", note["tree"], note["reason"])
-    for note in result["trees"]["failed"]:
-        log.warning("constraints failed on %s: %s", note["tree"], note["reason"])
-    return result
+    if workers < 2:
+        measurement = _linted(spec)
+    else:
+        share = -(-len(files) // workers)  # rounded up
+        parts = [files[first : first + share] for first in range(0, len(files), share)]
+        # Processes that start afresh, so that this works the same on every system.
+        # They keep quiet: the warnings, also Fandango's, come once, from this process.
+        with ProcessPoolExecutor(
+            len(parts), get_context("spawn"), initializer=logging.disable
+        ) as pool:
+            measuring = pool.map(_measure_files, repeat(spec), repeat(tree_dir), parts)
+            measurement = _linted(spec)  # the workers are busy meanwhile
+            results = list(measuring)
+        try:
+            result = Measurement.merge(results)
+        except ValueError:
+            # The spec has code that only some of the trees run, by exec(): the
+            # workers know different code. So the trees are measured here after all.
+            pass
+        else:
+            for note in result["trees"]["skipped"]:
+                log.warning("skipping %s: %s", note["tree"], note["reason"])
+            for note in result["trees"]["failed"]:
+                log.warning(
+                    "constraints failed on %s: %s", note["tree"], note["reason"]
+                )
+            return result
+    measurement.add(tree_dir)
+    return measurement.result()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     try:
         if args.lint:
-            warnings = lint_spec(args.spec)
+            warnings = Measurement(args.spec).lint()
             print("".join(f"{args.spec}: {warning}\n" for warning in warnings), end="")
             return 1 if warnings else 0
         result = _measure_with_workers(
@@ -114,11 +117,11 @@ def main(argv: list[str] | None = None) -> int:
     except (SpecError, OSError) as exc:
         print(f"fandango-coverage: {exc}", file=sys.stderr)
         return 1
-    print(render_text(result), end="")
+    print(Measurement.render_text(result), end="")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as file:
             file.write(json.dumps(result, indent=2))
     if args.html:
         with open(args.html, "w", encoding="utf-8") as file:
-            file.write(render_html(result))
+            file.write(Measurement.render_html(result))
     return 0 if result["trees"]["used"] else 1

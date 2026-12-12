@@ -1,4 +1,4 @@
-"""Plain-text rendering of a measure() result."""
+"""Plain-text rendering of the result of a measurement."""
 
 from collections.abc import Mapping, Sequence
 from typing import cast

@@ -71,41 +71,38 @@ comments, and in another order. First the rules that are reachable from
 that text as `written`, and every item tells `at` which characters of it it
 is.
 
-As a library:
+As a library, all there is belongs to one class:
 
 ```python
-from fandango_coverage import Measurement, lint_spec, measure, merge, render_html, render_text
+from fandango_coverage import Measurement
 
-result = measure("spec.fan", "trees/")  # a plain dict, JSON-serialisable
-result = measure("spec.fan", trees)  # or the trees themselves, not from files
-print(render_text(result), end="")
-page = render_html(result)  # what --html writes
-print(lint_spec("spec.fan"))  # the linter's warnings, a list of strings
+measurement = Measurement("spec.fan")  # loads the spec, once
+print(measurement.lint())  # the linter's warnings, a list of strings
+measurement.add("trees/")  # the trees pickled under a directory
+measurement.add(trees)  # or the trees themselves; as often as there are more
+result = measurement.result()  # of all the trees so far: a plain dict, JSON-serialisable
+
+print(Measurement.render_text(result), end="")
+page = Measurement.render_html(result)  # what --html writes
 ```
 
-The layout of the result is described by the `TypedDict`s in
+What needs the spec is a method, what only needs results is a static
+function. Nothing is logged about the linter's warnings: ask for them. The
+layout of the result is described by the `TypedDict`s in
 `src/fandango_coverage/result.py`.
 
-To measure trees as they come, keep a `Measurement`. It loads the spec once:
+Trees are measured in one thread of a process at a time. To measure in
+parallel, measure parts of the trees in processes of their own, however you
+start them, and merge the results:
 
 ```python
-measurement = Measurement("spec.fan")
-measurement.add(trees)  # as often as there are more: trees, or a directory of them
-result = measurement.result()  # of all the trees so far; more may follow
+result = Measurement.merge([first, second, third])  # each the result of a part of the trees
 ```
 
-`measure` is short for these three lines. Trees are measured in one thread of
-a process at a time. To measure in parallel, measure parts of the trees in
-processes of their own, however you start them, and merge the results:
-
-```python
-result = merge([first, second, third])  # each the result of a part of the trees
-```
-
-`merge` adds up the results of consecutive parts, in their order, into what
+That adds up the results of consecutive parts, in their order, into what
 measuring all the trees at once gives. Only the names of trees that were in
 memory differ: such a tree goes by its position among those added to its
-measurement, so every part counts from 0. `merge` raises a `ValueError` for
+measurement, so every part counts from 0. A `ValueError` is raised for
 results that are not of the same written-out spec.
 
 To compare two runs, diff their JSON files. Every item has the position, among

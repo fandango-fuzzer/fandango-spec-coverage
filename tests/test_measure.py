@@ -4,9 +4,9 @@ import pickle
 import pytest
 from beartype.roar import BeartypeCallHintViolation
 
-from fandango_coverage import SpecError, measure
+from fandango_coverage import Measurement, SpecError
 from fandango_coverage.constraint_cov import ConstraintRecorder
-from helpers import parsed, spec_path, write_pickles
+from helpers import measure, parsed, spec_path, write_pickles
 
 
 @pytest.fixture
@@ -97,28 +97,20 @@ def test_type_hints_are_checked_at_run_time_in_the_tests(tmp_path):
         measure(123, tmp_path)
 
 
-def own_warnings(caplog):
-    return [r.getMessage() for r in caplog.records if r.name == "fandango_coverage"]
-
-
-def test_ambiguous_alternatives_are_logged(tmp_path, caplog):
-    spec = spec_path("alternatives")
-    measure(spec, tmp_path)
-    assert len(own_warnings(caplog)) == 22
-    assert own_warnings(caplog)[2] == (
-        f"{spec}: <either>: the children of a node do not always tell whether the "
+def test_ambiguous_alternatives_are_linted():
+    warnings = Measurement(spec_path("alternatives")).lint()
+    assert len(warnings) == 22
+    assert warnings[2] == (
+        "<either>: the children of a node do not always tell whether the "
         "alternative <a>? <b> was used; give it a nonterminal of its own"
     )
 
 
-def test_linting_does_not_depend_on_the_trees(tmp_path, caplog):
-    spec = spec_path("alternatives")
-    _, _, trees = parsed("alternatives", ["ra", "rk"])  # both regexes accept "k"
-    write_pickles(tmp_path, trees)
-    measure(spec, tmp_path)
-    assert len(own_warnings(caplog)) == 22
+def test_linting_does_not_depend_on_the_trees():
+    measurement = Measurement(spec_path("alternatives"))
+    measurement.add(parsed("alternatives", ["ra", "rk"])[2])  # both regexes accept "k"
+    assert len(measurement.lint()) == 22
 
 
-def test_spec_without_ambiguous_alternatives_logs_nothing(tmp_path, caplog):
-    measure(spec_path("list"), tmp_path)
-    assert own_warnings(caplog) == []
+def test_spec_without_ambiguous_alternatives_has_no_lint():
+    assert Measurement(spec_path("list")).lint() == []

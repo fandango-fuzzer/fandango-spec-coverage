@@ -18,27 +18,9 @@ from fandango_coverage.report import render_text
 from fandango_coverage.result import ConstraintItem, Item, Result, Trees
 from fandango_coverage.written import Written
 
-__all__ = [
-    "Measurement",
-    "Result",
-    "SpecError",
-    "lint_spec",
-    "measure",
-    "merge",
-    "render_html",
-    "render_text",
-]
+__all__ = ["Measurement", "Result", "SpecError"]
 
 log = logging.getLogger("fandango_coverage")
-
-
-def lint_spec(spec_path: str | Path) -> list[str]:
-    """What the linter has to say about a spec; it needs no trees."""
-    grammar, _ = load_spec(spec_path)
-    try:
-        return lint(reachable_rules(grammar))
-    except NotImplementedError as exc:
-        raise SpecError(f"{spec_path}: {exc}") from exc
 
 
 def _summary(
@@ -70,7 +52,9 @@ class Measurement:
     """How much of a spec the trees cover that were added so far.
 
     The spec is loaded once. Trees are not added at the same time in two
-    threads of a process, to this or to another measurement.
+    threads of a process, to this or to another measurement: to measure in
+    parallel, measure parts of the trees in processes of their own and `merge`
+    the results.
     """
 
     def __init__(self, spec_path: str | Path) -> None:
@@ -88,9 +72,12 @@ class Measurement:
             except NotImplementedError as exc:
                 raise SpecError(f"{spec_path}: {exc}") from exc
         self._text = self._written.text  # the spec without its code: see result()
-        for warning in lint(rules):
-            log.warning("%s: %s", spec_path, warning)
+        self._rules = rules
         self._grammar = GrammarRecorder(rules, self._written.places)
+
+    def lint(self) -> list[str]:
+        """What the linter has to say about the spec; it needs no trees."""
+        return lint(self._rules)
 
     def add(self, trees: str | Path | Iterable[DerivationTree]) -> None:
         """Measure more trees: those pickled under a directory, or the trees themselves."""
@@ -148,48 +135,38 @@ class Measurement:
         # A copy: more trees may be added. Result spells out the kinds of items.
         return cast(Result, copy.deepcopy(result))
 
+    # What needs no spec, only results.
+    render_text = staticmethod(render_text)
+    render_html = staticmethod(render_html)
 
-def measure(
-    spec_path: str | Path, trees: str | Path | Iterable[DerivationTree]
-) -> Result:
-    """Measure how much of the spec the trees cover; returns a plain dict.
+    @staticmethod
+    def merge(results: Sequence[Result]) -> Result:
+        """Add up the results of consecutive parts of the trees of a spec, in their order.
 
-    `trees` is a directory of pickled trees, or the trees themselves. To measure
-    in parallel, measure parts of the trees in processes of their own and `merge`
-    the results.
-    """
-    measurement = Measurement(spec_path)
-    measurement.add(trees)
-    return measurement.result()
-
-
-def merge(results: Sequence[Result]) -> Result:
-    """Add up the results of consecutive parts of the trees of a spec, in their order.
-
-    The `first_*` positions count on through the parts. The results stay as they are.
-    Raises ValueError without results, or if they are not of the same written-out spec.
-    """
-    if not results:
-        raise ValueError("no results to merge")
-    whole = cast(dict[str, Any], copy.deepcopy(results[0]))
-    for result in results[1:]:
-        part = cast(Mapping[str, Any], result)
-        if part["written"] != whole["written"]:
-            raise ValueError("the results differ in their written-out spec")
-        before = whole["trees"]["used"]  # the trees used by the parts so far
-        for kind in whole["summary"]:
-            for item, more in zip(whole[kind], part[kind], strict=True):
-                for key, value in more.items():
-                    if key in ("hits", "true", "false", "vacuous"):
-                        item[key] += value
-                    elif key.startswith("first_") and item[key] is None:
-                        item[key] = None if value is None else before + value
-        for key in ("total", "used", "skipped", "failed"):
-            whole["trees"][key] += part["trees"][key]
-    for item in whole["constraints"]:
-        item["state"] = STATES[item["true"] > 0, item["false"] > 0]
-    whole["summary"] = _summary(
-        {kind: whole[kind] for kind in whole["summary"] if kind != "constraints"},
-        whole["constraints"],
-    )
-    return cast(Result, whole)
+        The `first_*` positions count on through the parts. The results stay as they are.
+        Raises ValueError without results, or if they are not of the same written-out spec.
+        """
+        if not results:
+            raise ValueError("no results to merge")
+        whole = cast(dict[str, Any], copy.deepcopy(results[0]))
+        for result in results[1:]:
+            part = cast(Mapping[str, Any], result)
+            if part["written"] != whole["written"]:
+                raise ValueError("the results differ in their written-out spec")
+            before = whole["trees"]["used"]  # the trees used by the parts so far
+            for kind in whole["summary"]:
+                for item, more in zip(whole[kind], part[kind], strict=True):
+                    for key, value in more.items():
+                        if key in ("hits", "true", "false", "vacuous"):
+                            item[key] += value
+                        elif key.startswith("first_") and item[key] is None:
+                            item[key] = None if value is None else before + value
+            for key in ("total", "used", "skipped", "failed"):
+                whole["trees"][key] += part["trees"][key]
+        for item in whole["constraints"]:
+            item["state"] = STATES[item["true"] > 0, item["false"] > 0]
+        whole["summary"] = _summary(
+            {kind: whole[kind] for kind in whole["summary"] if kind != "constraints"},
+            whole["constraints"],
+        )
+        return cast(Result, whole)

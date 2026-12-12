@@ -5,9 +5,8 @@ import sys
 
 import pytest
 
-from fandango_coverage import measure
 from fandango_coverage.cli import main
-from helpers import parsed, spec_path, write_pickles
+from helpers import measure, parsed, spec_path, write_pickles
 
 
 def written_result(spec, trees_dir, tmp_path, *arguments):

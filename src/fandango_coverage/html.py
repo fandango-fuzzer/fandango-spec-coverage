@@ -1,4 +1,4 @@
-"""The written-out spec of a measure() result as a page, each part colored by how often it was covered."""
+"""The written-out spec of a measurement's result as a page, each part colored by how often it was covered."""
 
 import math
 from collections.abc import Iterator, Mapping, Sequence
