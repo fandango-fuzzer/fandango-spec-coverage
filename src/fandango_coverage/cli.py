@@ -20,17 +20,14 @@ from fandango_coverage import (
     render_html,
     render_text,
 )
-from fandango_coverage.load import read_trees, tree_files
+from fandango_coverage.load import iter_trees, tree_files
 
 log = logging.getLogger("fandango_coverage")
 
 
-def _measure_files(spec: str, files: list[tuple[str, Path]]) -> Result:
-    """What a worker does: measure the trees of some of the files."""
-    # The warnings, also Fandango's, come once: from the process that started this one.
-    logging.disable()
-    trees = (tree for name, path in files for tree in read_trees(name, path))
-    return _measure(spec, trees)
+def _measure_files(spec: str, tree_dir: str, files: list[Path]) -> Result:
+    """What a worker does: read the trees of some of the files, and measure them."""
+    return _measure(spec, iter_trees(tree_dir, files))
 
 
 def _measure_with_workers(spec: str, tree_dir: str, workers: int) -> Result:
@@ -42,8 +39,11 @@ def _measure_with_workers(spec: str, tree_dir: str, workers: int) -> Result:
     share = -(-len(files) // workers)  # rounded up
     parts = [files[first : first + share] for first in range(0, len(files), share)]
     # Processes that start afresh, so that this works the same on every system.
-    with ProcessPoolExecutor(len(parts), get_context("spawn")) as pool:
-        measuring = pool.map(_measure_files, repeat(spec), parts)
+    # They keep quiet: the warnings, also Fandango's, come once, from this process.
+    with ProcessPoolExecutor(
+        len(parts), get_context("spawn"), initializer=logging.disable
+    ) as pool:
+        measuring = pool.map(_measure_files, repeat(spec), repeat(tree_dir), parts)
         warnings = lint_spec(spec)  # the workers are busy meanwhile
         results = list(measuring)
     try:
