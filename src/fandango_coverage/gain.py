@@ -1,7 +1,6 @@
 """The gain of one group of results over another: what its results cover that the other's do not."""
 
 import statistics
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
@@ -43,42 +42,39 @@ def gain(of: Sequence[Result], over: Sequence[Result]) -> Gain:
             raise ValueError(f"the results differ in their {what}")
     kinds = list(of[0]["summary"])
     listed: dict[tuple[str, str], Entry] = {}  # (kind, id) -> the entry, as first seen
-    # For each group: for each of its results, the ids it covers by kind; and
-    # how many of its results cover an entry.
-    covered: dict[str, list[dict[str, set[str]]]] = {"of": [], "over": []}
-    counts = {"of": Counter[tuple[str, str]](), "over": Counter[tuple[str, str]]()}
+    # For each group, what each of its results covers: the (kind, id) of the entries.
+    covered: dict[str, list[set[tuple[str, str]]]] = {"of": [], "over": []}
     for group, results in (("of", of), ("over", over)):
         for result in results:
-            ids: dict[str, set[str]] = {kind: set() for kind in kinds}
-            for entry in entries(result):
-                key = entry["kind"], entry["id"]
-                listed.setdefault(key, entry)
-                if entry["hits"]:
-                    ids[entry["kind"]].add(entry["id"])
-                    counts[group][key] += 1
-            covered[group].append(ids)
+            found = entries(result)
+            for entry in found:
+                listed.setdefault((entry["kind"], entry["id"]), entry)
+            covered[group].append(
+                {(entry["kind"], entry["id"]) for entry in found if entry["hits"]}
+            )
+    a = set[tuple[str, str]]().union(*covered["of"])
+    b = set[tuple[str, str]]().union(*covered["over"])
 
     rows: list[GainRow] = []
     summary = cast(Mapping[str, Mapping[str, int | None]], of[0]["summary"])
     for kind in kinds:
-        a = set[str]().union(*(ids[kind] for ids in covered["of"]))
-        b = set[str]().union(*(ids[kind] for ids in covered["over"]))
-        of_kind = sum(1 for listed_kind, _ in listed if listed_kind == kind)
+        of_kind = {key for key in listed if key[0] == kind}
+        baseline = len(b & of_kind)
         rows.append(
             {
                 "kind": kind,
                 "gain": statistics.median(
-                    len(ids[kind] - b) / len(b) for ids in covered["of"]
+                    len((one & of_kind) - b) / baseline for one in covered["of"]
                 )
-                if b
+                if baseline
                 else None,
                 # Of paths only the covered ones are listed.
                 "neither": None
                 if summary[kind]["total"] is None
-                else of_kind - len(a | b),
-                "a_only": len(a - b),
-                "b_only": len(b - a),
-                "both": len(a & b),
+                else len(of_kind - a - b),
+                "a_only": len((a & of_kind) - b),
+                "b_only": len((b & of_kind) - a),
+                "both": len(a & b & of_kind),
             }
         )
     return {
@@ -95,14 +91,14 @@ def gain(of: Sequence[Result], over: Sequence[Result]) -> Gain:
                 "label": entry["label"],
                 "owns": entry["owns"],
                 "case": "both"
-                if counts["of"][key] and counts["over"][key]
+                if key in a and key in b
                 else "A only"
-                if counts["of"][key]
+                if key in a
                 else "B only"
-                if counts["over"][key]
+                if key in b
                 else "neither",
-                "of": counts["of"][key],
-                "over": counts["over"][key],
+                "of": sum(key in one for one in covered["of"]),
+                "over": sum(key in one for one in covered["over"]),
             }
             for key, entry in listed.items()
         ],
