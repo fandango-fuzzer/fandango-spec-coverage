@@ -1,12 +1,13 @@
-"""The written-out spec of a `SpecCoverage` result as a page, each part colored by how often it was covered."""
+"""The written-out spec as a page, each part colored by how often a result covers it."""
 
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable
 from html import escape
-from typing import cast
+from typing import NamedTuple
 
+from fandango_coverage.entries import entries
 from fandango_coverage.report import render_text
-from fandango_coverage.result import Item, Result
+from fandango_coverage.result import Result
 
 NEVER = "background:#d03b3b;color:#fff"
 # From covered once to covered most often: one blue, from light to dark.
@@ -19,43 +20,84 @@ SHADES = [
     "background:#184f95;color:#fff",
     "background:#0d366b;color:#fff",
 ]
+WHITE = "background:#fff;color:#000"  # a part that only has markers
+MARKER = "font-size:9.5px;border-radius:3px;padding:1px 4px;margin-left:3px;box-shadow:0 0 0 1px #fff"
 
 
-def _covered(result: Result) -> Iterator[tuple[list[int] | None, str, int]]:
-    """For every item: where it is written, what to say about it, and how often it was covered."""
-    items = cast(Mapping[str, Sequence[Item]], result)
-    for kind in (
-        "nonterminals",
-        "alternatives",
-        "repetitions",
-        "helper_lines",
-        "helper_branches",
-    ):
-        for item in items[kind]:
-            yield item["at"], f"{item['hits']}× {item['id']}", item["hits"]
-    for c in result["constraints"]:
-        label = (
-            f"{c['true']} true, {c['false']} false, {c['vacuous']} vacuous: {c['id']}"
+class Drawn(NamedTuple):
+    """An entry as it is drawn: where, with which label, colors and hover text."""
+
+    at: tuple[int, int]
+    label: str
+    owns: bool
+    style: str  # CSS for background and text color
+    title: str
+
+
+def spec_html(written: str, drawn: Iterable[Drawn]) -> str:
+    """The written-out spec, with a span for every place that an entry is drawn at.
+
+    If exactly one of the entries at a place owns it, the part of the text
+    there gets its colors and hover text. The other entries there, or all of
+    them if none or several own the place, get a marker each, after the part.
+    """
+    places: dict[tuple[int, int], list[Drawn]] = {}
+    for entry in drawn:
+        places.setdefault(entry.at, []).append(entry)
+    # Where a tag goes, whether it opens a part, and minus where the part ends or
+    # begins. In this order the parts nest: one that is written inside another
+    # is opened after it and closed before it.
+    tags: list[tuple[int, bool, int, str]] = []
+    for (start, end), there in places.items():
+        owners = [entry for entry in there if entry.owns]
+        owner = owners[0] if len(owners) == 1 else None
+        part = (
+            f'<span style="{owner.style}" title="{escape(owner.title)}">'
+            if owner
+            else f'<span style="{WHITE}">'
         )
-        # What every tree of the spec fulfils only has to be seen true, the rest both ways.
-        yield (
-            c["at"],
-            label,
-            c["true"] if c["must_hold"] else min(c["true"], c["false"]),
+        markers = "".join(
+            f'<span style="{MARKER};{entry.style}" title="{escape(entry.title)}">'
+            f"{escape(entry.label)}</span>"
+            for entry in there
+            if entry is not owner
         )
+        tags.append((start, True, -end, part))
+        tags.append((end, False, -start, "</span>" + markers))
+    page = ""
+    done = 0  # how much of the text is on the page
+    for where, _, _, tag in sorted(tags):
+        page += escape(written[done:where]) + tag
+        done = where
+    return page + escape(written[done:])
+
+
+def marker_legend() -> str:
+    """Three lines saying what the markers are."""
+
+    def markers(*labels: str) -> str:
+        return "".join(
+            f'<span style="{MARKER};background:#ddd;color:#000">{label}</span>'
+            for label in labels
+        )
+
+    return (
+        "A marker is one of several things written at the same place:\n"
+        f"{markers('true', 'false')} a constraint seen so, "
+        f"{markers('none', 'once', 'many')} rounds of a repetition,\n"
+        f"{markers('to line 3')} a branch taken."
+    )
 
 
 def render_html(result: Result) -> str:
-    """The spec as a page. A part shows the least covered of the items that are
-    written there, on a logarithmic scale; pointing at it lists them."""
-    text = result["written"]
-    # place -> what to say about the items written there, and the least covered of them
-    parts: dict[tuple[int, int], tuple[list[str], int]] = {}
-    for at, label, hits in _covered(result):
-        if at is not None:
-            labels, least = parts.get((at[0], at[1]), ([], hits))
-            parts[at[0], at[1]] = ([*labels, label], min(least, hits))
-    most = max((least for _, least in parts.values()), default=0)
+    """The spec as a page. Every entry shows how often it was covered, on a
+    logarithmic scale; pointing at it says what it is."""
+    placed = [
+        (entry, (at[0], at[1]))
+        for entry in entries(result)
+        if (at := entry["at"]) is not None
+    ]
+    most = max((entry["hits"] for entry, _ in placed), default=0)
 
     def shade(hits: int) -> str:
         if not hits:
@@ -64,23 +106,15 @@ def render_html(result: Result) -> str:
         scale = math.log(hits) / math.log(max(most, 2))
         return SHADES[int((len(SHADES) - 1) * scale)]
 
-    # Where a tag goes, whether it opens a part, and minus where the part ends or
-    # begins. In this order the parts nest: one that is written inside another
-    # is opened after it and closed before it.
-    tags: list[tuple[int, bool, int, str]] = []
-    for (start, end), (labels, least) in parts.items():
-        title = escape("\n".join(labels))
-        tags.append(
-            (start, True, -end, f'<span style="{shade(least)}" title="{title}">')
-        )
-        tags.append((end, False, -start, "</span>"))
-    page = ""
-    done = 0  # how much of the text is on the page
-    for where, _, _, tag in sorted(tags):
-        page += escape(text[done:where]) + tag
-        done = where
-    page += escape(text[done:])
-
+    page = spec_html(
+        result["written"],
+        [
+            Drawn(
+                at, entry["label"], entry["owns"], shade(entry["hits"]), entry["text"]
+            )
+            for entry, at in placed
+        ],
+    )
     summary = "\n\n".join(render_text(result).split("\n\n")[:2])
     legend = "".join(
         f'<span style="{colors}"> {label} </span>'
@@ -92,5 +126,5 @@ def render_html(result: Result) -> str:
     )
     return (
         f'<!doctype html><meta charset="utf-8"><title>{escape(result["spec"])}</title>'
-        f"<pre>{escape(summary)}\n\n{legend}\n\n{page}</pre>\n"
+        f"<pre>{escape(summary)}\n\n{legend}\n\n{marker_legend()}\n\n{page}</pre>\n"
     )

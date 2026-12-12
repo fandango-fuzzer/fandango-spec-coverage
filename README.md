@@ -62,11 +62,13 @@ below): those of 2 to N steps, 3 unless given. With `-k 1` none are.
 
 `--html` writes the spec as a page, each part colored by how often it was
 covered: red for never, then from light blue for once to dark blue for the
-most often, on a logarithmic scale. A part shows the least covered of its
-items, so a repetition that took one round a thousand times and never none is
-red; pointing at a part lists its items with their counts. A constraint counts
-as covered as often as it was seen true or false, whichever is less; one that
-every tree fulfils, as often as it was seen true.
+most often, on a logarithmic scale. Where several things are written at one
+place, the part is white and each of them has a small marker after it, in
+its own color: `none`, `once` and `many` for the rounds of a repetition,
+`true` and `false` for a constraint that may be either, `to line 3` for a
+branch of a line of code. A constraint that every tree fulfils colors its
+part by how often it was seen true. Pointing at a part or a marker says what
+it is, with its count. Paths are not on the page.
 
 The page shows the spec as Fandango writes it out, not your file: without
 comments, and in another order. First the rules that are reachable from
@@ -255,7 +257,8 @@ reported as `<module>`.
 - Helper functions used only by generators appear uncovered.
 - Helper line numbers refer to regenerated code, not the `.fan` file.
 - The written-out spec does not show the orders of a permutation
-  (`[[<a> <b>]]`) one by one: on the page they count where the permutation is.
+  (`[[<a> <b>]]`) one by one: on the page each is a marker after the
+  permutation.
 - An `exec()` in the spec without explicit namespaces runs in the spec's
   globals, also when it is called inside a function.
 - Results cannot be merged if the spec's code calls `exec()` on strings that
