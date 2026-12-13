@@ -65,6 +65,7 @@ class ConstraintRecorder:
         self._items: list[ConstraintItem] = []
         self._checked = 0  # how often a leaf or an "exists" was checked, so far
         self._tree_index = 0
+        self._leaves: list[Constraint] = []  # the nodes that nothing is counted below
         for number, root in enumerate(self._roots, 1):
             self._add(root, f"constraint {number}", True)
 
@@ -96,13 +97,26 @@ class ConstraintRecorder:
     def _wrap(self, node: Constraint, item: ConstraintItem) -> None:
         """Replace node.fitness on the instance, so Fandango's own recursion is recorded."""
         original_fitness = node.fitness
+        leaf = item["kind"] in LEAF_KINDS
+        if leaf:
+            self._leaves.append(node)
 
         def fitness(
             tree: DerivationTree,
             scope: Scope = None,
             local_variables: dict[str, object] | None = None,
         ) -> ConstraintFitness:
-            node.cache.clear()  # every evaluation must really run
+            # Fandango keeps the result of a node for a tree and what its variables
+            # stand for, and with a kept result the nodes below are not asked: they
+            # would not be counted. So a node that has nodes below must really run,
+            # every time. A leaf has none; it keeps its results for one tree (see
+            # record), so that instances that are equal are evaluated once, as when
+            # Fandango checks the tree. Without that, a helper that walks up the
+            # tree ran once for each of 100,000 equal instances of a tree that
+            # deep: hours for one tree. The price: for equal instances at different
+            # places, the spec's code runs for the first only.
+            if not leaf:
+                node.cache.clear()
             checked_before = self._checked
             result = original_fitness(tree, scope, local_variables)
             if item["kind"] in ("comparison", "expression"):
@@ -139,6 +153,8 @@ class ConstraintRecorder:
 
     def record(self, tree: DerivationTree, tree_index: int) -> None:
         self._tree_index = tree_index
+        for leaf in self._leaves:
+            leaf.cache.clear()  # every tree must really run, also one seen before
         for root in self._roots:
             root.fitness(tree)
 
