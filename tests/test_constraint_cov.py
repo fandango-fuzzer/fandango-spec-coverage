@@ -87,6 +87,44 @@ def test_same_tree_twice_is_counted_twice():
     )
 
 
+def test_equal_instances_of_a_tree_are_counted_each_and_evaluated_once():
+    _, constraints, trees = parsed("constraints", ["111a", "111a"])
+    variables = constraints[0].statement.global_variables
+    small, calls = variables["small"], []
+    variables["small"] = lambda x: calls.append(str(x)) or small(x)
+    recorder = ConstraintRecorder(constraints, {})
+    for index, tree in enumerate(trees):
+        recorder.record(tree, index)
+    by_path = {i["path"]: i for i in recorder.items()}
+    assert by_path["constraint 1 / forall / body"]["true"] == 6  # three in each tree
+    assert calls == ["1", "1"]  # once for each tree
+
+
+def test_what_a_node_is_made_of_is_counted_for_equal_instances_too():
+    # Fandango keeps the result of the "and" for an instance: its operands are
+    # not asked again for an equal one, unless the "and" really runs.
+    assert rows(recorded("equal", ["111"])) == [
+        ("constraint 1", "forall", 1, 0, 0, "only-true"),
+        ("constraint 1 / forall / body", "conjunction", 3, 0, 0, "only-true"),
+        (
+            "constraint 1 / forall / body / and / operand 1",
+            "comparison",
+            3,
+            0,
+            0,
+            "only-true",
+        ),
+        (
+            "constraint 1 / forall / body / and / operand 2",
+            "comparison",
+            3,
+            0,
+            0,
+            "only-true",
+        ),
+    ]
+
+
 def test_repetition_bounds_constraint():
     assert rows(recorded("count", ["2xx"])) == [
         ("constraint 1", "repetition", 1, 0, 0, "only-true")
