@@ -24,6 +24,10 @@ def test_summary_and_trees(trees_dir):
         "nonterminals": {"covered": 4, "total": 4},
         "alternatives": {"covered": 5, "total": 7},
         "repetitions": {"covered": 3, "total": 3},
+        "alt_paths_2": {"covered": 6, "total": None},
+        "alt_paths_3": {"covered": 3, "total": None},
+        "paths_2": {"covered": 3, "total": None},
+        "paths_3": {"covered": 2, "total": None},
         "constraints": {"exercised": 10, "fully_covered": 8, "total": 10},
         "helper_lines": {"covered": 4, "total": 4},
         "helper_branches": {"covered": 2, "total": 2},
@@ -114,3 +118,37 @@ def test_linting_does_not_depend_on_the_trees():
 
 def test_spec_without_ambiguous_alternatives_has_no_lint():
     assert SpecCoverage(spec_path("list")).lint() == []
+
+
+def test_paths_are_in_the_result(trees_dir):
+    result = measure(spec_path("constraints"), trees_dir)
+    assert result["k"] == 3
+    assert result["summary"]["alt_paths_2"] == {
+        "covered": len(result["alt_paths_2"]),
+        "total": None,
+    }
+    assert list(result["summary"])[:5] == [
+        "nonterminals",
+        "alternatives",
+        "repetitions",
+        "alt_paths_2",
+        "alt_paths_3",
+    ]
+    assert list(result["summary"])[-3:] == [
+        "constraints",
+        "helper_lines",
+        "helper_branches",
+    ]
+    assert measure(spec_path("constraints"), trees_dir, k=1)["summary"].keys() == {
+        "nonterminals",
+        "alternatives",
+        "repetitions",
+        "constraints",
+        "helper_lines",
+        "helper_branches",
+    }
+
+
+def test_k_must_be_at_least_1(trees_dir):
+    with pytest.raises(ValueError, match="k must be at least 1"):
+        measure(spec_path("constraints"), trees_dir, k=0)

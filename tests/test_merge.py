@@ -94,6 +94,22 @@ def test_results_of_different_specs_are_not_merged(parts, tmp_path):
         SpecCoverage.merge([whole, other])
 
 
+def test_results_with_paths_of_other_lengths_are_not_merged(parts, tmp_path):
+    whole, _, _ = parts
+    shorter = measure(spec_path("constraints"), tmp_path / "whole", k=2)
+    with pytest.raises(ValueError, match="differ in their k"):
+        SpecCoverage.merge([whole, shorter])
+
+
+def test_paths_of_the_parts_are_joined(parts):
+    whole, first, second = parts
+    merged = SpecCoverage.merge([first, second])
+    # The first part has the tree for "" only: no path. All come from the second.
+    assert first["alt_paths_2"] == []
+    assert merged["alt_paths_2"] == whole["alt_paths_2"] != []
+    assert SpecCoverage.merge([second, second])["alt_paths_2"][0]["hits"] == 2
+
+
 def test_no_results_are_not_merged():
     with pytest.raises(ValueError, match="no results"):
         SpecCoverage.merge([])

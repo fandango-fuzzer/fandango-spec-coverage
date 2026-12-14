@@ -159,3 +159,26 @@ def test_text_files_are_read_and_written_as_utf8(trees_dir, tmp_path):
         check=True,
         capture_output=True,
     )
+
+
+def test_report_has_a_line_for_every_length_of_path(trees_dir):
+    text = SpecCoverage.render_text(measure(spec_path("constraints"), trees_dir))
+    assert text.splitlines()[7:9] == [
+        "Alt-paths of 2   4 covered",
+        "Alt-paths of 3   2 covered",
+    ]
+    assert text.splitlines()[9:11] == [
+        "Paths of 2       3 covered",
+        "Paths of 3       2 covered",
+    ]
+    assert (
+        text.splitlines()[11] == ""
+    )  # still part of the summary, which the page shows
+
+
+def test_cli_takes_k(trees_dir, capsys):
+    assert main([str(spec_path("constraints")), str(trees_dir), "-k", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "Alt-paths of 2   4 covered" in out and "Alt-paths of 3" not in out
+    with pytest.raises(SystemExit):
+        main([str(spec_path("constraints")), str(trees_dir), "-k", "0"])

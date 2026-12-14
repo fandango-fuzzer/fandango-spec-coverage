@@ -9,9 +9,9 @@ from fandango_coverage.load import load_spec
 from helpers import parsed, spec_path
 
 
-def recorded(name, inputs):
+def recorded(name, inputs, k=3):
     grammar, _, trees = parsed(name, inputs)
-    recorder = GrammarRecorder(reachable_rules(grammar), {})
+    recorder = GrammarRecorder(reachable_rules(grammar), {}, k)
     for index, tree in enumerate(trees):
         assert recorder.record(tree, index) is None
     return recorder
@@ -152,6 +152,7 @@ def rejected(grammar, tree):
     reason = recorder.record(tree, 0)
     for items in recorder.items().values():
         assert not any(item["hits"] for item in items)
+    assert not any(recorder.paths().values())
     return reason
 
 
@@ -317,3 +318,103 @@ def test_record_rejects_children_that_do_not_fit_the_rule():
     _, _, (tree,) = parsed("alternatives", ["1ab"])
     grammar, _ = load_spec(spec_path("swapped"))
     assert rejected(grammar, tree) == "<order> has children that do not fit its rule"
+
+
+def paths(name, inputs, k=3):
+    """The ids of the covered paths of a spec, by kind."""
+    covered = recorded(name, inputs, k).paths()
+    return {kind: {item["id"] for item in items} for kind, items in covered.items()}
+
+
+def alt_paths(name, inputs, k=3):
+    return {
+        kind: found
+        for kind, found in paths(name, inputs, k).items()
+        if kind.startswith("alt_paths_")
+    }
+
+
+ONCE = "<list> repetition 1: (<value> (',' <value>)*)?: once"
+NONE = "<list> repetition 2: (',' <value>)*: none"
+NUMBER = "<value> alternative 1: <number>"
+ONE = "<number> alternative 1: '1'"
+
+
+def test_a_path_is_a_chain_of_choices():
+    # <start> has no choice and is skipped; <list> gives two steps on one branch.
+    assert alt_paths("list", ["[1]"]) == {
+        "alt_paths_2": {f"{ONCE} → {NONE}", f"{ONCE} → {NUMBER}", f"{NUMBER} → {ONE}"},
+        "alt_paths_3": {f"{ONCE} → {NUMBER} → {ONE}"},
+    }
+
+
+def test_a_choice_follows_the_one_above_it_on_its_own_branch():
+    start = "<start> alternative 1: <pair>"
+    star = "<pair> repetition 1: (',' <item>)*: once"
+    a, b = "<item> alternative 1: 'a'", "<item> alternative 2: 'b'"
+    # The first <item> is under no choice of <pair>: it follows what is above <pair>.
+    assert alt_paths("branches", ["a,b"]) == {
+        "alt_paths_2": {f"{start} → {a}", f"{start} → {star}", f"{star} → {b}"},
+        "alt_paths_3": {f"{start} → {star} → {b}"},
+    }
+
+
+def test_every_run_of_a_repetition_inside_another_gives_its_own_paths():
+    start = "<start> alternative 1: <nested>"
+    outer = "<nested> repetition 1: (<a> <b>*)+: many"
+    inner = "<nested> repetition 2: <b>*"
+    assert alt_paths("rounds", ["abbab"]) == {
+        "alt_paths_2": {
+            f"{start} → {outer}",
+            f"{outer} → {inner}: many",
+            f"{outer} → {inner}: once",
+        },
+        "alt_paths_3": {
+            f"{start} → {outer} → {inner}: many",
+            f"{start} → {outer} → {inner}: once",
+        },
+    }
+
+
+def test_path_kinds_go_from_2_to_k():
+    assert paths("list", ["[1]"], k=1) == {}
+    assert list(alt_paths("list", ["[1]"], k=2)) == ["alt_paths_2"]
+    assert paths("list", ["[1]"], k=5)["alt_paths_5"] == set()  # no chain is that long
+
+
+def test_a_path_counts_the_trees_that_contain_it():
+    items = recorded("list", ["[2]", "[1,1]", "[1]"]).paths()["alt_paths_2"]
+    item = next(i for i in items if i["id"] == f"{NUMBER} → {ONE}")
+    assert item == {"id": f"{NUMBER} → {ONE}", "hits": 2, "first_tree": 1, "at": None}
+
+
+def test_a_very_deep_tree_is_recorded():
+    assert paths("list", ["[" * 600 + "]" * 600])["alt_paths_2"] == {
+        f"{ONCE} → {NONE}",
+        f"{ONCE} → <value> alternative 3: <list>",
+        f"<value> alternative 3: <list> → {ONCE}",
+        "<value> alternative 3: <list> → <list> repetition 1: (<value> (',' <value>)*)?: none",
+    }
+
+
+def test_plain_paths_are_chains_of_nonterminals():
+    covered = paths("list", ["[1]"])
+    assert covered["paths_2"] == {
+        "<start> → <list>",
+        "<list> → <value>",
+        "<value> → <number>",
+    }
+    assert covered["paths_3"] == {
+        "<start> → <list> → <value>",
+        "<list> → <value> → <number>",
+    }
+    assert list(covered) == ["alt_paths_2", "alt_paths_3", "paths_2", "paths_3"]
+
+
+def test_what_is_counted_for_a_length_does_not_depend_on_k():
+    deep = ["[[[[1]]]]"]
+    assert paths("list", deep, k=5)["alt_paths_3"] == paths("list", deep)["alt_paths_3"]
+    assert paths("list", deep, k=5)["paths_3"] == paths("list", deep)["paths_3"]
+    four = paths("list", deep, k=4)["alt_paths_4"]
+    assert four == paths("list", deep, k=6)["alt_paths_4"]
+    assert f"{ONCE} → <value> alternative 3: <list> → {ONCE} → {NUMBER}" in four

@@ -10,7 +10,7 @@ from typing import TypedDict
 
 class Count(TypedDict):
     covered: int
-    total: int
+    total: int | None  # None: not worked out, as for paths
 
 
 class ConstraintCount(TypedDict):
@@ -101,8 +101,14 @@ class ConstraintItem(TypedDict):
 
 
 class Result(TypedDict):
+    """Besides what is spelled out here, there are the kinds `alt_paths_<n>` (paths
+    of choices) and `paths_<n>` (paths of nonterminals) for every n from 2 to k:
+    each a list of Item, of the paths that were covered only, with a Count in
+    the summary. A TypedDict cannot name keys that depend on k."""
+
     spec: str
     written: str
+    k: int  # the most steps of a path that was counted
     trees: Trees
     summary: Summary
     nonterminals: list[Item]
@@ -111,3 +117,56 @@ class Result(TypedDict):
     constraints: list[ConstraintItem]
     helper_lines: list[HelperLineItem]
     helper_branches: list[HelperBranchItem]
+
+
+class Entry(TypedDict):
+    """One thing a result covers or not: an item, or one outcome of a constraint.
+    What gain compares, and what the pages draw."""
+
+    kind: str
+    id: str
+    hits: int
+    at: list[int] | None
+    label: str  # what a marker shows
+    owns: bool  # colors its piece of the spec, if it is the only such entry there
+    text: str  # what the coverage page says about it
+
+
+class GainRow(TypedDict):
+    """The gain of one kind, and how many of its entries each group covers."""
+
+    kind: str
+    gain: float | None  # None: the baseline covers nothing of the kind
+    neither: int | None  # None: it is not known how many entries the kind has
+    a_only: int
+    b_only: int
+    both: int
+
+
+class GainEntry(TypedDict):
+    kind: str
+    id: str
+    at: list[int] | None
+    label: str
+    owns: bool
+    case: str  # neither, A only, B only or both
+    of: int  # how many of the results in question cover it
+    over: int  # how many of the baseline's
+
+
+class GainResult(TypedDict):
+    """One result of a group."""
+
+    name: str  # as given: for the command, its file
+    trees: int  # how many it read, as in its own report
+
+
+class Gain(TypedDict):
+    """What gain() returns: A is the group in question (--of), B the baseline (--over)."""
+
+    spec: str
+    written: str
+    of: list[GainResult]  # the results of A, in their order
+    over: list[GainResult]  # those of B
+    rows: list[GainRow]
+    entries: list[GainEntry]  # every entry that some result lists
