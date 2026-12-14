@@ -115,8 +115,10 @@ def _gain(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return 1
+    # By their files, so that the reports say what was compared.
     found = SpecCoverage.gain(
-        [results[n] for n in args.of], [results[n] for n in args.over]
+        {name: results[name] for name in args.of},
+        {name: results[name] for name in args.over},
     )
     print(SpecCoverage.render_gain_text(found), end="")
     if args.json:

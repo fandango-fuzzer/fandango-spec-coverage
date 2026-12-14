@@ -95,7 +95,12 @@ how many items neither group covers, only A, only B, and both:
 
 ```
 fandango-coverage gain: spec.fan
-A: 2 results (--of), B: 2 results (--over)
+A: the results in question (--of)
+  a1.json: 100 trees
+  a2.json: 100 trees
+B: the baseline (--over)
+  b1.json: 100 trees
+  b2.json: 80 trees
 
                    gain   neither  A only  B only  both
 Nonterminals       0.0%         0       0       0     4
@@ -104,6 +109,8 @@ Repetitions       25.0%         0       1       0     2
 Alt-paths of 2    30.0%       n/a       2       1     4
 ```
 
+- Every result is listed by its file, with the number of trees it read:
+  the one its own report gives, skipped trees included.
 - The gain is the median, over the results of A, of what a result covers
   that no result of B does, as a share of what the results of B cover
   together. It is `n/a` if B covers nothing of the kind.
@@ -115,8 +122,9 @@ Alt-paths of 2    30.0%       n/a       2       1     4
 - The results have to be of the same spec, written out by the same
   Fandango, and measured with the same `-k`; otherwise nothing is compared.
 
-`--html` writes the spec as a page like the one above, with the table on
-top and each part or marker colored by which group covers it: red for
+`--html` writes the spec as a page like the one above, with all of this on
+top, so that the page says by itself what A and B are, and each part or
+marker colored by which group covers it: red for
 neither, yellow for A only, blue for B only, green for both. Pointing at
 one says in how many results of each group it was covered.
 
@@ -137,6 +145,9 @@ print(SpecCoverage.render_text(result), end="")
 page = SpecCoverage.render_html(result)  # what --html writes
 
 found = SpecCoverage.gain([result], [other])  # other: the result of other trees
+found = SpecCoverage.gain(
+    {"mine": result}, {"theirs": other}
+)  # or by name, for the reports
 print(SpecCoverage.render_gain_text(found), end="")  # what gain prints
 page = SpecCoverage.render_gain_html(found)  # what gain --html writes
 ```
@@ -151,7 +162,9 @@ parallel, measure parts of the trees in processes of their own, however you
 start them, and merge the results:
 
 ```python
-result = SpecCoverage.merge([first, second, third])  # each the result of a part of the trees
+result = SpecCoverage.merge(
+    [first, second, third]
+)  # each the result of a part of the trees
 ```
 
 That adds up the results of consecutive parts, in their order, into what

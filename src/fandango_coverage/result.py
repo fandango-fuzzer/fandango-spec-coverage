@@ -154,12 +154,19 @@ class GainEntry(TypedDict):
     over: int  # how many of the baseline's
 
 
+class GainResult(TypedDict):
+    """One result of a group."""
+
+    name: str  # as given: for the command, its file
+    trees: int  # how many it read, as in its own report
+
+
 class Gain(TypedDict):
     """What gain() returns: A is the group in question (--of), B the baseline (--over)."""
 
     spec: str
     written: str
-    of: int  # how many results
-    over: int
+    of: list[GainResult]  # the results of A, in their order
+    over: list[GainResult]  # those of B
     rows: list[GainRow]
     entries: list[GainEntry]  # every entry that some result lists

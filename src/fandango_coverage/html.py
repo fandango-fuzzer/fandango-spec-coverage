@@ -151,8 +151,8 @@ def render_gain_html(gain: Gain) -> str:
                 entry["label"],
                 entry["owns"],
                 CASES[entry["case"]],
-                f"{entry['case']} (A: {entry['of']} of {gain['of']} runs, "
-                f"B: {entry['over']} of {gain['over']} runs): {entry['id']}",
+                f"{entry['case']} (A: {entry['of']} of {len(gain['of'])} runs, "
+                f"B: {entry['over']} of {len(gain['over'])} runs): {entry['id']}",
             )
             for entry in gain["entries"]
             if (at := entry["at"]) is not None

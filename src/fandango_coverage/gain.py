@@ -6,7 +6,7 @@ from typing import Any, cast
 
 from fandango_coverage.entries import entries
 from fandango_coverage.report import title
-from fandango_coverage.result import Entry, Gain, GainRow, Result
+from fandango_coverage.result import Entry, Gain, GainResult, GainRow, Result
 
 
 def mismatch(first: Result, other: Result) -> str | None:
@@ -28,13 +28,35 @@ def mismatch(first: Result, other: Result) -> str | None:
     return None if totals[0] == totals[1] else "items"
 
 
-def gain(of: Sequence[Result], over: Sequence[Result]) -> Gain:
+def _by_name(group: Sequence[Result] | Mapping[str, Result]) -> dict[str, Result]:
+    """The results of a group by name; without names they go by their position."""
+    if isinstance(group, Mapping):
+        return dict(group)
+    return {f"result {number}": result for number, result in enumerate(group, 1)}
+
+
+def _trees(group: Mapping[str, Result]) -> list[GainResult]:
+    """What a report says of every result of a group: its name and its trees."""
+    return [
+        {"name": name, "trees": result["trees"]["total"]}
+        for name, result in group.items()
+    ]
+
+
+def gain(
+    of: Sequence[Result] | Mapping[str, Result],
+    over: Sequence[Result] | Mapping[str, Result],
+) -> Gain:
     """The gain of the results `of` (A) over the baseline `over` (B), for every kind.
 
     That is the median, over the results of A, of what a result covers that no
     result of B does, as a share of what the results of B cover.
+    A group is a list of results, or a dict of them by name: the reports say
+    which results a group is made of, and how many trees each of them read.
     Raises ValueError for an empty group, or for results that cannot be compared.
     """
+    named = {"of": _by_name(of), "over": _by_name(over)}
+    of, over = list(named["of"].values()), list(named["over"].values())
     if not of or not over:
         raise ValueError("a group has no results")
     for result in (*of, *over):
@@ -80,8 +102,8 @@ def gain(of: Sequence[Result], over: Sequence[Result]) -> Gain:
     return {
         "spec": of[0]["spec"],
         "written": of[0]["written"],
-        "of": len(of),
-        "over": len(over),
+        "of": _trees(named["of"]),
+        "over": _trees(named["over"]),
         "rows": rows,
         "entries": [
             {
@@ -106,12 +128,18 @@ def gain(of: Sequence[Result], over: Sequence[Result]) -> Gain:
 
 
 def render_gain_text(gain: Gain) -> str:
-    def results(number: int) -> str:
-        return f"{number} result{'' if number == 1 else 's'}"
+    def results(group: list[GainResult]) -> list[str]:
+        return [
+            f"  {one['name']}: {one['trees']} tree{'' if one['trees'] == 1 else 's'}"
+            for one in group
+        ]
 
     lines = [
         f"fandango-coverage gain: {gain['spec']}",
-        f"A: {results(gain['of'])} (--of), B: {results(gain['over'])} (--over)",
+        "A: the results in question (--of)",
+        *results(gain["of"]),
+        "B: the baseline (--over)",
+        *results(gain["over"]),
         "",
         f"{'':<16}{'gain':>7}{'neither':>10}{'A only':>8}{'B only':>8}{'both':>6}",
     ]

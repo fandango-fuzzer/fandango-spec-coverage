@@ -33,6 +33,13 @@ def groups(tmp_path):
     return a, b
 
 
+@pytest.fixture
+def named(groups, tmp_path):
+    """The groups as the command has them: every result by the file it is in."""
+    files = iter(str(tmp_path / f"{number}.json") for number in range(4))
+    return [{next(files): result for result in group} for group in groups]
+
+
 def rows(found):
     return {
         r["kind"]: (r["gain"], r["neither"], r["a_only"], r["b_only"], r["both"])
@@ -83,11 +90,63 @@ def test_gain_entries_tell_the_case_and_the_number_of_results(groups):
     assert found["alternatives", "<word> alternative 2: 'b'"]["case"] == "neither"
 
 
+def test_gain_tells_the_trees_of_every_result(groups):
+    found = gain(*groups)
+    # A result that has no name goes by its position in its group.
+    assert found["of"] == [
+        {"name": "result 1", "trees": 3},
+        {"name": "result 2", "trees": 2},
+    ]
+    assert found["over"] == [
+        {"name": "result 1", "trees": 2},
+        {"name": "result 2", "trees": 2},
+    ]
+
+
+def test_gain_of_results_by_name(groups):
+    (first, second), baseline = groups
+    found = gain({"mine": first, "yours": second}, {"old": baseline[0]})
+    assert found["of"] == [
+        {"name": "mine", "trees": 3},
+        {"name": "yours", "trees": 2},
+    ]
+    assert found["over"] == [{"name": "old", "trees": 2}]
+    assert found["rows"] == gain([first, second], [baseline[0]])["rows"]
+
+
+def test_gain_counts_the_trees_that_were_read(tmp_path):
+    _, _, trees = parsed("constraints", ["1a"])
+    _, _, foreign = parsed("list", ["[1]"])
+    result = measure(spec_path("constraints"), [*trees, *foreign])
+    assert result["trees"]["used"] == 1
+    # As in the report of the result itself: the skipped tree is one of them.
+    assert gain([result], [result])["of"] == [{"name": "result 1", "trees": 2}]
+
+
 def test_gain_text(groups):
-    lines = render_gain_text(gain(*groups)).splitlines()
-    assert lines[:6] == [
+    (first, second), baseline = groups
+    found = gain({"a/1.json": first, "a/2.json": second}, {"b.json": baseline[0]})
+    lines = render_gain_text(found).splitlines()
+    assert lines[:8] == [
         f"fandango-coverage gain: {spec_path('constraints')}",
-        "A: 2 results (--of), B: 2 results (--over)",
+        "A: the results in question (--of)",
+        "  a/1.json: 3 trees",
+        "  a/2.json: 2 trees",
+        "B: the baseline (--over)",
+        "  b.json: 2 trees",
+        "",
+        "                   gain   neither  A only  B only  both",
+    ]
+
+
+def test_gain_text_of_one_tree(tmp_path):
+    (one,) = measured(tmp_path, "list", [["[1]"]])
+    assert "  result 1: 1 tree\n" in render_gain_text(gain([one], [one]))
+
+
+def test_gain_table(groups):
+    lines = render_gain_text(gain(*groups)).splitlines()
+    assert lines[7:11] == [
         "",
         "                   gain   neither  A only  B only  both",
         "Nonterminals       0.0%         0       0       0     4",
@@ -99,7 +158,7 @@ def test_gain_text(groups):
 def test_gain_text_keeps_its_columns_for_a_large_gain(groups):
     found = gain(*groups)
     found["rows"][0]["gain"] = 24.0  # as when the baseline covers little
-    table = render_gain_text(found).splitlines()[3:]
+    table = render_gain_text(found).splitlines()[8:]
     assert table[1] == "Nonterminals    2400.0%         0       0       0     4"
     assert len({len(line) for line in table}) == 1
 
@@ -120,14 +179,16 @@ def test_results_that_cannot_be_compared(tmp_path, groups):
         gain([], [first])
 
 
-def test_cli_gain(groups, tmp_path, capsys):
+def test_cli_gain(named, tmp_path, capsys):
     out = tmp_path / "gain.json"
     args = ["gain", "--of", "0.json", "1.json", "--over", "2.json", "3.json"]
     args = [str(tmp_path / a) if a.endswith(".json") else a for a in args]
     assert main([*args, "--json", str(out)]) == 0
-    assert capsys.readouterr().out == render_gain_text(gain(*groups))
+    printed = capsys.readouterr().out
+    assert printed == render_gain_text(gain(*named))
+    assert f"  {tmp_path / '0.json'}: 3 trees\n" in printed
     assert json.loads(out.read_text(encoding="utf-8")) == json.loads(
-        json.dumps(gain(*groups))
+        json.dumps(gain(*named))
     )
 
 
@@ -197,14 +258,14 @@ def test_gain_page_colors_by_case(groups):
     assert gain(*groups)["written"] in without.text
 
 
-def test_cli_gain_writes_the_page(groups, tmp_path, capsys):
+def test_cli_gain_writes_the_page(named, tmp_path, capsys):
     out = tmp_path / "gain.html"
     files = [str(tmp_path / f"{n}.json") for n in range(4)]
     assert (
         main(["gain", "--of", *files[:2], "--over", *files[2:], "--html", str(out)])
         == 0
     )
-    assert out.read_text(encoding="utf-8") == render_gain_html(gain(*groups))
+    assert out.read_text(encoding="utf-8") == render_gain_html(gain(*named))
 
 
 def test_cli_gain_refuses_a_first_file_that_is_not_a_result(groups, tmp_path, capsys):
@@ -219,8 +280,8 @@ def test_cli_gain_refuses_a_first_file_that_is_not_a_result(groups, tmp_path, ca
     assert "other.json: not a result" in capsys.readouterr().err
 
 
-def test_cli_gain_takes_an_option_several_times(groups, tmp_path, capsys):
+def test_cli_gain_takes_an_option_several_times(named, tmp_path, capsys):
     files = [str(tmp_path / f"{n}.json") for n in range(4)]
     args = ["--of", files[0], "--of", files[1], "--over", files[2], "--over", files[3]]
     assert main(["gain", *args]) == 0
-    assert capsys.readouterr().out == render_gain_text(gain(*groups))
+    assert capsys.readouterr().out == render_gain_text(gain(*named))
