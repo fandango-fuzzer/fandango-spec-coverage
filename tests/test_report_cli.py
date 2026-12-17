@@ -77,6 +77,14 @@ def test_cli_lint_reports_what_the_children_do_not_tell(capsys):
     assert capsys.readouterr().out == warning * 2  # one for each <a>*
 
 
+def test_cli_lint_reports_converters_that_go_one_way(capsys):
+    spec = spec_path("converters")
+    assert main(["--lint", str(spec)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 5
+    assert lines[0].startswith(f"{spec}: <none> is converted from <none_up>, but not")
+
+
 def test_cli_lint_of_a_clean_spec(capsys):
     assert main(["--lint", str(spec_path("list"))]) == 0
     assert capsys.readouterr().out == ""

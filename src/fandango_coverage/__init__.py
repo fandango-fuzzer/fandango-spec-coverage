@@ -13,7 +13,7 @@ from fandango_coverage.gain import gain, render_gain_text
 from fandango_coverage.grammar_cov import GrammarRecorder
 from fandango_coverage.helper_cov import HelperCoverage
 from fandango_coverage.html import render_gain_html, render_html
-from fandango_coverage.lint import lint, reachable_rules
+from fandango_coverage.lint import lint, lint_converters, reachable_rules
 from fandango_coverage.load import SpecError, iter_trees, load_spec
 from fandango_coverage.report import render_text
 from fandango_coverage.result import Result, Trees
@@ -76,11 +76,12 @@ class SpecCoverage:
                 raise SpecError(f"{spec_path}: {exc}") from exc
         self._text = self._written.text  # the spec without its code: see result()
         self._rules = rules
+        self._generators = grammar.generators
         self._grammar = GrammarRecorder(rules, self._written.places, k)
 
     def lint(self) -> list[str]:
         """What the linter has to say about the spec; it needs no trees."""
-        return lint(self._rules)
+        return lint(self._rules) + lint_converters(self._generators)
 
     def add(self, trees: str | Path | Iterable[DerivationTree]) -> None:
         """Measure more trees: those pickled under a directory, or the trees themselves."""

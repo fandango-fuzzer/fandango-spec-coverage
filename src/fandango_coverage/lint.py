@@ -5,6 +5,9 @@ that produced them. The automaton of a rule tells whether a sequence of
 children fits the rule, which alternatives produced it, and in how many rounds
 of its repetitions. That is ambiguous if some sequence of children fits the
 rule both with and without it: `lint` warns about those.
+
+`lint_converters` warns about nonterminals converted from others (`:=`), but
+not back.
 """
 
 from collections import defaultdict
@@ -12,6 +15,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from fandango.language.grammar.grammar import Grammar
+from fandango.language.grammar.literal_generator import LiteralGenerator
 from fandango.language.grammar.nodes.alternative import Alternative
 from fandango.language.grammar.nodes.concatenation import Concatenation
 from fandango.language.grammar.nodes.node import Node
@@ -422,3 +426,23 @@ def lint(rules: Mapping[Symbol, Rule]) -> list[str]:
             for chain, single in nested
         ]
     return warnings
+
+
+def lint_converters(generators: Mapping[NonTerminal, LiteralGenerator]) -> list[str]:
+    """The nonterminals that are converted from others (`:=`), but not back: one
+    warning for each pair; empty if there is none.
+
+    Fandango needs the way back to parse: the input has the target only, and the
+    sources are derived from it."""
+    sources = {
+        target: list(dict.fromkeys(n.symbol for n in generator.nonterminals.values()))
+        for target, generator in generators.items()
+    }
+    return [
+        f"{to} is converted from {source}, but not back; "
+        f"give {source} a converter that uses {to}: {source} ::= ... := f({to})"
+        for target, its_sources in sources.items()
+        for symbol in its_sources
+        if target not in sources.get(symbol, [])
+        for to, source in [(target.format_as_spec(), symbol.format_as_spec())]
+    ]

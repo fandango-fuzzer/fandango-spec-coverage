@@ -1,7 +1,7 @@
 import pytest
 from fandango.language.symbols.non_terminal import NonTerminal
 
-from fandango_coverage.lint import lint, reachable_rules
+from fandango_coverage.lint import lint, lint_converters, reachable_rules
 from fandango_coverage.load import load_spec
 from helpers import spec_path
 
@@ -123,3 +123,20 @@ def test_a_repetition_that_only_repeats_another_one_is_reported():
 
 def test_lint_of_a_clean_spec():
     assert lint(reachable_rules(load_spec(spec_path("list"))[0])) == []
+
+
+def test_converters_must_go_both_ways():
+    # Fine: <both> and <both_up> are made from each other, <left> and <two> too,
+    # and <random> is made from no nonterminal.
+    warnings = lint_converters(load_spec(spec_path("converters"))[0].generators)
+    assert [w.split(", but ")[0] for w in warnings] == [
+        "<none> is converted from <none_up>",  # which has no converter
+        "<constant> is converted from <constant_up>",  # made from nothing
+        "<other> is converted from <other_up>",  # made from <both> instead
+        "<other_up> is converted from <both>",
+        "<two> is converted from <right>",  # used twice, reported once
+    ]
+    assert warnings[0] == (
+        "<none> is converted from <none_up>, but not back; "
+        "give <none_up> a converter that uses <none>: <none_up> ::= ... := f(<none>)"
+    )
